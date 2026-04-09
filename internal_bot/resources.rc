@@ -1,0 +1,7 @@
+#include "resource.h"
+
+// Uncomment and add your own .lt models here to embed them in the DLL
+// IDR_MECH_HEAD RCDATA "models/MechModel/SHARED_HEAD.lt"
+// IDR_MECH_POLICY RCDATA "models/MechModel/POLICY.lt"
+// IDR_DEF_HEAD RCDATA "models/DefensiveModel/SHARED_HEAD.lt"
+// IDR_DEF_POLICY RCDATA "models/DefensiveModel/POLICY.lt"
