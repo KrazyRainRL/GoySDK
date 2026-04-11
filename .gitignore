@@ -1,0 +1,45 @@
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.user
+
+# Build and PyTorch
+build/
+bin/
+obj/
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+CMakeCache.txt
+CMakeFiles/
+out/
+deps/
+test_torch_stream.cpp
+
+# Models (CRITICAL: DO NOT COMMIT AI MODELS)
+*.lt
+models/
+internal_bot/models/
+
+# Scripting & Logs
+*.env
+config.json
+patch_*.py
+sanitize.py
+fix_*.py
+build-trace/
+
+# Potential sensitive files
+training/
+repos/
+!repos/RLInference/
+*.pth
+*.pt
+*.pth
+*.pt
