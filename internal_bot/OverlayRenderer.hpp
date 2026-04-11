@@ -1,7 +1,8 @@
 #pragma once
 #include "Modules/Module.hpp"
 #include "Components/Includes.hpp"
-#include <vector> // Required for std::vector
+#include <vector>
+#include <mutex>
 
 struct CarBoostData {
     FVector screenPosition;
@@ -10,15 +11,15 @@ struct CarBoostData {
     bool isEnemy;
 };
 
-class ExampleModule : public Module
+class OverlayRenderer : public Module
 {
 public:
-    ExampleModule();
-    ~ExampleModule() override;
+    OverlayRenderer();
+    ~OverlayRenderer() override;
 
     void OnCreate();
     void OnDestroy();
-    void OnRender(); // Add the OnRender function declaration
+    void OnRender();
 
     static void Hook();
 
@@ -31,18 +32,19 @@ public:
     static bool IsInGame;
     static AGameEvent_Soccar_TA* CurrentGameEvent;
 
-    // Visual toggle flags
+
     static bool showMyBoost;
     static bool showEnemyBoost;
     static bool drawBallCenter;
-    static bool drawHitbox;           // placeholder
-    static bool drawBallPrediction;   // placeholder
-    static bool drawBoostTimers;      // placeholder
+    static bool drawHitbox;
+    static bool drawBallPrediction;
+    static bool drawBoostTimers;
 
-    // Static vectors to store calculated screen positions
+    static std::mutex dataMutex;
+
     static std::vector<CarBoostData> carBoostData;
     static std::vector<FVector> ballScreenPositions;
     static APRI_TA* localPlayerPRI;
 };
 
-extern class ExampleModule Example;
+extern class OverlayRenderer OverlayMod;

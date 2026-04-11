@@ -4,10 +4,10 @@
 class PreEvent
 {
 protected:
-	class UObject* PE_Caller;		// The calling class/unreal object.
-	class UFunction* PE_Function;	// Unreal function, used as a reference in Process Event to call the native function.
-	void* PE_Params;				// If params are provided in the function, this would be a pointer to a struct with said params in them.
-	bool PE_Detour;					// If we should detour this event or not through Process Event, this is entirely up to us and not the game.
+	class UObject* PE_Caller;	
+	class UFunction* PE_Function;
+	void* PE_Params;			
+	bool PE_Detour;				
 
 public:
 	PreEvent();
@@ -30,7 +30,7 @@ public:
 class PostEvent : public PreEvent
 {
 private:
-	void* PE_Result;				// Unused result after going through Process Event.
+	void* PE_Result;			
 
 public:
 	PostEvent();
@@ -55,17 +55,17 @@ namespace Hooks
 	void GameViewPortKeyPress(const PostEvent& event);
 }
 
-typedef void(*ProcessEventType)(class UObject*, class UFunction*, void*, void*); // Calling object, function, structure pointer with parameters, unused result
+typedef void(*ProcessEventType)(class UObject*, class UFunction*, void*, void*);
 
-// Manages everything related to hooking functions form Process Event, as well as detouring.
+
 class EventsComponent : public Component
 {
 private:
 	static inline bool Detoured;
 	static inline ProcessEventType ProcessEvent;
-	static inline std::map<uint32_t, std::vector<std::function<void(PreEvent&)>>> PreHookedEvents; // Hooked functions internal integer and bound function.
-	static inline std::map<uint32_t, std::vector<std::function<void(const PostEvent&)>>> PostHookedEvents; // Hooked functions internal integer and bound function.
-	static inline std::vector<uint32_t> BlacklistedEvents; // Blacklisted functions internal integer.
+	static inline std::map<uint32_t, std::vector<std::function<void(PreEvent&)>>> PreHookedEvents;
+	static inline std::map<uint32_t, std::vector<std::function<void(const PostEvent&)>>> PostHookedEvents;
+	static inline std::vector<uint32_t> BlacklistedEvents;
 
 public:
 	EventsComponent();
@@ -77,9 +77,9 @@ public:
 
 public:
 	static bool IsDetoured();
-	static void AttachDetour(const ProcessEventType& detourFunction); // Redirects the process event virtual function to our own void, for us to manually process later to the typedef.
-	static void DetachDetour(); // Called by the deconstuctor, necessary for if your DLL gets intentionally (or unintentionally) unloaded before your game exits.
-	static void ProcessEventDetour(class UObject* caller, class UFunction* function, void* params, void* result); // Process event gets detoured to this function, then we manually proxy it through to "ProcessEvent".
+	static void AttachDetour(const ProcessEventType& detourFunction);
+	static void DetachDetour();
+	static void ProcessEventDetour(class UObject* caller, class UFunction* function, void* params, void* result);
 	static bool IsEventBlacklisted(uint32_t functionIndex);
 	
 public:
@@ -89,7 +89,7 @@ public:
 	void HookEventPre(uint32_t functionIndex, std::function<void(PreEvent&)> preHook);
 	void HookEventPost(const std::string& functionName, std::function<void(const PostEvent&)> postHook);
 	void HookEventPost(uint32_t functionIndex, std::function<void(const PostEvent&)> postHook);
-	void Initialize(); // Initializes hooking events to functions.
+	void Initialize();
 };
 
 extern class EventsComponent Events;

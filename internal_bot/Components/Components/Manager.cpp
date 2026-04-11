@@ -1084,7 +1084,7 @@ void ManagerComponent::PrintModule(const std::string& moduleName)
 		uint32_t states = mod->GetAllowedStates();
 		std::string allowedStates;
 
-		// Again, these states will all be game specific, please check ou the "GameState.hpp" file for more info.
+	
 		if (states & States::STATES_MainMenu) { allowedStates += (first ? "(" : " | ") + std::string("MainMenu"); first = false; }
 		if (states & States::STATES_Trading) { allowedStates += (first ? "(" : " | ") + std::string("Trading"); first = false; }
 		if (states & States::STATES_CasualMatch) { allowedStates += (first ? "(" : " | ") + std::string("CasualMatch"); first = false; }

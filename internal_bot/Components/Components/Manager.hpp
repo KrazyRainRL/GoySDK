@@ -36,12 +36,12 @@ enum class CommandTypes : uint8_t
 
 enum class VariableIds : int32_t
 {
-	// Default manager commands.
+
 	MANAGER_RESET_SETTING,
 	MANAGER_PRINT_MODULE,
 	MANAGER_UNREAL_COMMAND,
 
-	// User created variables.
+
 	PLACEHOLDER_DO_THING,
 	PLACEHOLDER_ENABLED,
 	PLACEHOLDER_SOME_VALUE
@@ -50,15 +50,15 @@ enum class VariableIds : int32_t
 class Setting
 {
 private:
-	VariableIds Variable;									// Settings identification.
-	SettingTypes Type;										// Settings underlying type.
-	std::string Description;								// Settings description.
-	std::string DefaultValue;								// Settings default value.
-	std::string CurrentValue;								// Settings current value.
-	std::pair<std::string, std::string> Range;				// Settings minimum and maximum value range.
-	bool Modifiable;										// If the setting is modifiable/visible by the user.
-	std::function<void()> Callback;							// Callback function if the user has one bound.
-	std::function<void(std::string)> ArgumentCallback;		// Argument callback function if the user has one bound.
+	VariableIds Variable;								
+	SettingTypes Type;									
+	std::string Description;							
+	std::string DefaultValue;							
+	std::string CurrentValue;							
+	std::pair<std::string, std::string> Range;			
+	bool Modifiable;									
+	std::function<void()> Callback;						
+	std::function<void(std::string)> ArgumentCallback;	
 
 public:
 	Setting() = delete;
@@ -136,11 +136,11 @@ public:
 class Command
 {
 private:
-	VariableIds Variable;									// Commands identification.
-	std::string Description;								// Commands description.
-	bool Searchable;										// If the command can be searched in the console.
-	std::function<void()> Callback;							// Commands callback.
-	std::function<void(std::string)> ArgumentCallback;		// Commands callback with arguments
+	VariableIds Variable;								
+	std::string Description;							
+	bool Searchable;									
+	std::function<void()> Callback;						
+	std::function<void(std::string)> ArgumentCallback;	
 
 public:
 	Command() = delete;
@@ -178,7 +178,7 @@ public:
 public:
 	QueueData();
 	QueueData(const std::string& command, const std::string& arguments, bool bInternal);
-	QueueData(const std::string& command, const std::string& arguments, bool bInternal, uint64_t delay, uint32_t multiplier = 60); // Multiplier depends on the tick rate at which "ManagerComponent::OnTick()" is called.
+	QueueData(const std::string& command, const std::string& arguments, bool bInternal, uint64_t delay, uint32_t multiplier = 60);
 	QueueData(const QueueData& queueData);
 	~QueueData();
 
@@ -191,7 +191,7 @@ public:
 	QueueData& operator=(const QueueData& queueData);
 };
 
-// Manages variables, commands, settings, and modules.
+
 class ManagerComponent : public Component
 {
 private:
@@ -219,7 +219,7 @@ public:
 	void ConsoleCommand(const std::string& command, ThreadTypes thread = ThreadTypes::THREAD_GAME);
 	void AsyncCommand(const std::string& command, const std::string& arguments, uint64_t delay, ThreadTypes thread = ThreadTypes::THREAD_GAME);
 	void AsyncCommand(const std::string& command, uint64_t delay, ThreadTypes thread = ThreadTypes::THREAD_GAME);
-	void OnTick(); // Checks the "CommandQueue" vector to see if there are any commands that need to be sent through the "ConsoleCommand" function above.
+	void OnTick();
 
 public:
 	static void ResetSetting(const std::string& settingName, bool bLogToConsole = true);
@@ -234,7 +234,7 @@ public:
 	static std::shared_ptr<Setting> CreateSetting(Setting* setting);
 	static std::shared_ptr<Setting> GetSetting(const std::string& settingName);
 	static std::shared_ptr<Setting> GetSetting(VariableIds variable);
-	void Initialize(); // Creates all settings, commands, modules, and maps them out.
+	void Initialize();
 };
 
 extern class ManagerComponent Manager;

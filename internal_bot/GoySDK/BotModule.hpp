@@ -2,38 +2,42 @@
 #include "../Modules/Module.hpp"
 #include "../Components/Includes.hpp"
 #include "Config.hpp"
-#include "LiveObsBuilder.hpp"
+#include "ObsBuilder.hpp"
 #include "Humanizer.hpp"
 #include "ViGemController.hpp"
 #include <memory>
 #include <array>
 #include <chrono>
 #include <atomic>
+#include <mutex>
 
 namespace RLInference { class Bot; struct ActionOutput; }
 
 namespace GoySDK {
 
-// Per-player bot slot (splitscreen)
+
 struct PlayerBotSlot {
-    int modelIdx = -1;  // -1 = human control, 0+ = model index
+    int modelIdx = -1; 
     std::unique_ptr<RLInference::Bot> bot;
-    std::unique_ptr<LiveObsBuilder> obsBuilder;
+    std::unique_ptr<ObsBuilder> obsBuilder;
     Config config;
     Humanizer humanizer;
     std::array<float, 8> lastAction{};
     int tickCounter = 0;
 
+    /// Backend used when `bot` was last built (for reload when only inference device changes).
+    InferenceBackend inferenceWhenBotLoaded = InferenceBackend::CPU;
+
     PlayerSnapshot localSnapshot{};
-    APlayerController_TA* assignedPC = nullptr;  // Tracked PC for this slot
+    APlayerController_TA* assignedPC = nullptr; 
 
     bool IsBot() const { return modelIdx >= 0 && bot != nullptr; }
 };
 
-class GoySDKModule : public Module {
+class BotModule : public Module {
 public:
-    GoySDKModule();
-    ~GoySDKModule() override;
+    BotModule();
+    ~BotModule() override;
 
     void OnCreate();
     void OnDestroy();
@@ -41,20 +45,25 @@ public:
     static void Initialize();
     static void Hook();
 
-    // Event callbacks
+   
     static void OnGameEventStart(PreEvent& event);
     static void OnGameEventDestroyed(PreEvent& event);
     static void PlayerTickCalled(const PostEvent& event);
 
-    // Toggle bot system on/off
+   
     static void ToggleBot();
 
-    // Switch model for a slot (-1 = human)
+   
     static bool SwitchModel(int profileIdx);
-    static bool AssignModel(int slotIdx, int modelIdx);  // -1 = human
+    static bool AssignModel(int slotIdx, int modelIdx); 
     static int GetCurrentModelIdx() { return playerSlots_[0].modelIdx; }
 
-    static bool IsActive() { return botActive_; }
+    static bool IsActive() { return botActive_.load(); }
+
+   
+    static std::unique_lock<std::mutex> LockGuiState() {
+        return std::unique_lock<std::mutex>(guiMutex_);
+    }
     static Config& GetConfig() { return playerSlots_[0].config; }
     static PlayerBotSlot& GetSlot(int idx) { return playerSlots_[idx]; }
     static int GetLocalPlayerCount() { return localPlayerCount_; }
@@ -64,72 +73,83 @@ public:
     static InputMethod GetInputMethod() { return inputMethod_; }
     static void SetInputMethod(InputMethod m);
 
+    /// True after ViGEm client connected to the bus (driver installed). If false, ViGEm input is unavailable; Internal still works.
+    static bool IsViGEmInputAvailable();
+
+    /// True when LibTorch was built with CUDA and a usable NVIDIA stack is present.
+    static bool IsCudaInferenceAvailable();
+
+    static void SetInferenceBackend(InferenceBackend backend);
+
     static void AddSplitscreen();
     static void RemoveSplitscreen();
     static void TickJoinCountdowns();
 
-    // Max supported local players
+   
     static constexpr int kMaxSlots = 4;
 
 private:
-    // Core inference tick — called per-slot
+   
     static void RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc);
 
     static bool IsGameEventValid();
 
-    // Read full game state from RLSDK
+   
     static void ReadGameState(APlayerController_TA* anyPC);
 
     static void SyncLocalPlayers();
 
     static void ReadBoostPads();
 
-    // Load a bot into a specific slot
+   
     static bool LoadBotForSlot(int slotIdx, int modelIdx);
 
-    // --- Per-slot state ---
+   
     static std::array<PlayerBotSlot, 4> playerSlots_;
     static int localPlayerCount_;
 
-    // --- Shared state (read once per frame) ---
+   
     static AGameEvent_Soccar_TA*         gameEvent_;
-    static bool                          botActive_;
+    static std::atomic<bool>             botActive_;
+
+   
+    static std::mutex                    guiMutex_;
 
     static PhysSnapshot                  ballSnapshot_;
     static std::vector<PlayerSnapshot>   allPlayers_;
     static std::array<BoostPadState, 34> padStates_;
 
-    // Timing for boost pad timer estimation
+   
     static std::array<std::chrono::steady_clock::time_point, 34> padPickupTimes_;
     static std::array<bool, 34> padWasAvailable_;
 
-    // Kickoff detection (shared)
+   
     static bool isKickoff_;
     static float kickoffTimer_;
 
-    // Frame dedup — only read game state once per tick
+   
     static int lastFrameTickCount_;
 
-    // One-shot diagnostics
+   
     static bool boostDiagDone_;
 
-    // --- Input method ---
+   
     static ViGemController vigemCtrl_;
     static InputMethod     inputMethod_;
     static std::array<int, 4> joinPressCountdown_;
 
-    // Input delivery — routes to Internal or ViGEm
+   
     static void ApplySlotInput(int slotIdx, APlayerController_TA* pc,
                                float throttle, float steer, float pitch, float yaw, float roll,
                                bool jump, bool boost, bool handbrake);
 
-    // --- Automation ---
+   
     static bool autoSkipReplay_;
     static bool autoForfeit_;
     static int  autoForfeitScoreDiff_;
     static int  autoForfeitTimeSec_;
-    static bool autoRequeue_;       // placeholder
-    static bool autoChat_;          // placeholder
+    static bool autoRequeue_;      
+    static bool autoChat_;         
     static int  skipReplayCooldown_;
     static bool forfeitVotedThisMatch_;
     static bool modelLoading_;
@@ -143,6 +163,6 @@ public:
     static bool& AutoChat()             { return autoChat_; }
 };
 
-}  // namespace GoySDK
+} 
 
-extern GoySDK::GoySDKModule GoySDKMod;
+extern GoySDK::BotModule BotMod;

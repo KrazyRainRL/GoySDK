@@ -7,11 +7,11 @@
 
 namespace GoySDK {
 
-// Mirrors RocketSim's RotMat — 3 column vectors (forward, right, up)
+
 struct RotMat {
     FVector forward, right, up;
 
-    // Transform world-space vector into local space (matrix^T * v)
+   
     FVector Dot(const FVector& v) const {
         return {
             forward.X * v.X + forward.Y * v.Y + forward.Z * v.Z,
@@ -21,7 +21,7 @@ struct RotMat {
     }
 };
 
-// Per-player physics snapshot — mirrors RocketSim PhysState
+
 struct PhysSnapshot {
     FVector pos{};
     FVector vel{};
@@ -30,15 +30,15 @@ struct PhysSnapshot {
     FRotator rotator{};
 };
 
-// Per-player state for observation building
+
 struct PlayerSnapshot {
     PhysSnapshot phys;
-    float  boost       = 0.f;   // 0-100
+    float  boost       = 0.f;  
     bool   isOnGround  = true;
     bool   hasFlipOrJump = true;
     bool   isDemoed    = false;
     bool   hasJumped   = false;
-    int    teamIndex   = 0;     // 0=blue, 1=orange
+    int    teamIndex   = 0;    
     uint32_t carId     = 0;
     uint64_t traceCarKey = 0;
     bool   rawOnGround = true;
@@ -52,28 +52,27 @@ struct PlayerSnapshot {
     std::array<float, 8> prevAction{};
 };
 
-// Boost pad state
+
 struct BoostPadState {
     bool  available = true;
-    float timer     = 0.f;  // Estimated seconds until respawn
+    float timer     = 0.f; 
 };
 
-class LiveObsBuilder {
+class ObsBuilder {
 public:
-    explicit LiveObsBuilder(const Config& cfg);
+    explicit ObsBuilder(const Config& cfg);
 
-    // Build full observation vector for the local player.
-    // Returns float vector matching AdvancedObs::BuildObs exactly.
+   
     std::vector<float> BuildObs(
         const PlayerSnapshot& localPlayer,
         const PhysSnapshot& ball,
         const std::vector<PlayerSnapshot>& allPlayers,
         const std::array<BoostPadState, 34>& pads);
 
-    // Convert RLSDK FRotator (int32 URU) → RotMat
+   
     static RotMat RotatorToMatrix(const FRotator& rot);
 
-    // Invert physics for team normalization (orange sees mirrored field)
+   
     static PhysSnapshot InvertPhys(const PhysSnapshot& phys, bool shouldInvert);
 
 private:
@@ -87,4 +86,4 @@ private:
     Config cfg_;
 };
 
-}  // namespace GoySDK
+} 

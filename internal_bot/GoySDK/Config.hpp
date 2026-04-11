@@ -5,21 +5,22 @@
 
 namespace GoySDK {
 
-// Input injection method — how bot actions are delivered to the game.
 enum class InputMethod { Internal, ViGem };
 
-// Model profile - predefined configs for each trained model.
-// Using fixed-size arrays for constexpr compatibility.
+/// Where neural policy inference runs. Cuda0 requires NVIDIA GPU + driver and a CUDA-enabled LibTorch build.
+enum class InferenceBackend : std::uint8_t { CPU = 0, Cuda0 = 1 };
+
+
 struct ModelProfile {
     const char* name;
     const char* description;
-    const char* supportedModes;   // "1v1", "2v2", "1v1, 2v2", etc.
+    const char* supportedModes;  
     const char* sharedHeadPath;
     const char* policyPath;
     int sharedHeadResId;
     int policyResId;
-    int sharedHeadSizes[5];       // Fixed max 5 layers.
-    int policySizes[5];           // Fixed max 5 layers.
+    int sharedHeadSizes[5];      
+    int policySizes[5];          
     int sharedHeadLayerCount;
     int policyLayerCount;
     bool useLeakyRelu;
@@ -36,16 +37,16 @@ struct ModelProfile {
     }
 };
 
-// Predefined profiles.
+
 constexpr std::array<ModelProfile, 2> kModelProfiles = {{
     {
-        "MechModel",
-        "MARS mech bundle | 3v3 | Aggressive",
+        "ABUSE",
+        "8B steps | 3v3 | Aggressive",
         "3v3",
-        "models/MechModel/SHARED_HEAD.lt",
-        "models/MechModel/POLICY.lt",
-        101, // IDR_MechModel_HEAD
-        102, // IDR_MechModel_POLICY
+        "models/ABUSE/SHARED_HEAD.lt",
+        "models/ABUSE/POLICY.lt",
+        101,   // IDR_ABUSE_HEAD
+        102,   // IDR_ABUSE_POLICY
         {1024, 1024, 1024, 1024, 512},
         {1024, 1024, 1024, 1024, 512},
         5,
@@ -56,13 +57,13 @@ constexpr std::array<ModelProfile, 2> kModelProfiles = {{
         0.0f
     },
     {
-        "DefensiveModel",
+        "Frost",
         "305M steps | ~GC1 | Defensive",
         "1v1",
-        "models/DefensiveModel/SHARED_HEAD.lt",
-        "models/DefensiveModel/POLICY.lt",
-        103, // IDR_FROST_HEAD
-        104, // IDR_FROST_POLICY
+        "models/Frost/SHARED_HEAD.lt",
+        "models/Frost/POLICY.lt",
+        103,   // IDR_FROST_HEAD
+        104,   // IDR_FROST_POLICY
         {1024, 1024, 1024, 1024, 0},
         {1024, 1024, 1024, 1024, 0},
         4,
@@ -75,39 +76,41 @@ constexpr std::array<ModelProfile, 2> kModelProfiles = {{
 }};
 
 struct Config {
-    // Active model profile index.
+   
     int activeProfileIdx = 0;
 
-    // Model checkpoint files (set by LoadProfile).
+   
     std::string sharedHeadPath = kModelProfiles[0].sharedHeadPath;
     std::string policyPath     = kModelProfiles[0].policyPath;
     int sharedHeadResId        = kModelProfiles[0].sharedHeadResId;
     int policyResId            = kModelProfiles[0].policyResId;
 
-    // Architecture - set by LoadProfile.
+   
     std::vector<int> sharedHeadSizes;
     std::vector<int> policySizes;
     bool useLeakyRelu = kModelProfiles[0].useLeakyRelu;
 
-    // Game mode (players per team).
+   
     int teamSize = 1;
 
-    // Inference.
+   
     int tickSkip = 8;
     int kickoffTickSkip = 4;
 
-    // Humanizer (RevoBot-style EMA + jitter).
+   
     float smoothFactor = 0.30f;
     float deadzone = 0.02f;
     float jitterAmount = 0.005f;
     bool humanize = false;
 
-    // Computed obs size: 9 ball + 8 prev_action + 34 pads + 29 * totalPlayers.
+    InferenceBackend inferenceBackend = InferenceBackend::CPU;
+
+   
     int GetExpectedObsCount() const {
         return 9 + 8 + 34 + 29 * (teamSize * 2);
     }
 
-    // Load a model profile by index.
+   
     void LoadProfile(int idx) {
         if (idx < 0 || idx >= static_cast<int>(kModelProfiles.size())) return;
         activeProfileIdx = idx;
@@ -123,7 +126,7 @@ struct Config {
         teamSize = p.teamSize;
     }
 
-    // Get current profile name.
+   
     const char* GetProfileName() const {
         if (activeProfileIdx >= 0 && activeProfileIdx < static_cast<int>(kModelProfiles.size()))
             return kModelProfiles[activeProfileIdx].name;
@@ -131,4 +134,4 @@ struct Config {
     }
 };
 
-}  // namespace GoySDK
+} 

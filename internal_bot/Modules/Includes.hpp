@@ -1,3 +1,3 @@
 #pragma once
 #include "Mods/Drawing.hpp"
-#include "../GoySDK/GoySDKModule.hpp"
+#include "../GoySDK/BotModule.hpp"

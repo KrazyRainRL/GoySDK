@@ -1,6 +1,6 @@
 #include "Core.hpp"
 #include "../Includes.hpp"
-#include "../Offsets.hpp" // Still useful for non-global offsets like ProcessEvent
+#include "../Offsets.hpp"
 #include <filesystem>
 #include <psapi.h>
 #include <vector>
@@ -37,7 +37,7 @@ void CoreComponent::DestroyThread()
     }
 }
 
-// Scans the main module's memory for a given byte pattern.
+
 uintptr_t CoreComponent::FindPattern(const char* pattern)
 {
     const auto moduleHandle = GetModuleHandle(NULL);
@@ -55,7 +55,7 @@ uintptr_t CoreComponent::FindPattern(const char* pattern)
     const uintptr_t base = reinterpret_cast<uintptr_t>(moduleHandle);
     const uintptr_t size = moduleInfo.SizeOfImage;
 
-    // Parse the pattern string into bytes and wildcards
+   
     std::vector<int> patternBytes;
     std::stringstream ss(pattern);
     std::string byteStr;
@@ -63,7 +63,7 @@ uintptr_t CoreComponent::FindPattern(const char* pattern)
     {
         if (byteStr == "??")
         {
-            patternBytes.push_back(-1); // Wildcard
+            patternBytes.push_back(-1);
         }
         else
         {
@@ -74,7 +74,7 @@ uintptr_t CoreComponent::FindPattern(const char* pattern)
     const size_t patternSize = patternBytes.size();
     const int* patternData = patternBytes.data();
 
-    // Search for the pattern in memory
+   
     for (uintptr_t i = 0; i < size - patternSize; ++i)
     {
         bool found = true;
@@ -94,12 +94,12 @@ uintptr_t CoreComponent::FindPattern(const char* pattern)
         }
     }
 
-    return 0; // Pattern not found
+    return 0;
 }
 
 void CoreComponent::InitializeGlobals(HMODULE hModule)
 {
-    // Use DLL directory instead of current_path (which may fail when injected)
+   
     char dllPath[MAX_PATH];
     GetModuleFileNameA(hModule, dllPath, MAX_PATH);
     char* lastSlash = strrchr(dllPath, '\\');
@@ -112,7 +112,7 @@ void CoreComponent::InitializeGlobals(HMODULE hModule)
     uintptr_t BaseAddress = reinterpret_cast<uintptr_t>(GetModuleHandle(NULL));
     Console.Notify("[Core Module] Entry Point " + Format::ToHex(reinterpret_cast<void*>(BaseAddress)));
 
-    // Pattern from the provided C# dumper for finding GNames.
+   
     const char* gnamesPattern = "?? ?? ?? ?? ?? ?? 00 00 ?? ?? 01 00 35 25 02 00";
     uintptr_t gnamesAddress = FindPattern(gnamesPattern);
 
@@ -120,20 +120,20 @@ void CoreComponent::InitializeGlobals(HMODULE hModule)
     {
         Console.Error("[Core Module] GNames pattern scan FAILED. The mod cannot continue.");
         Console.Error("[Core Module] This is likely due to a game update. Please update the pattern.");
-        return; // Abort initialization
+        return;
     }
 
-    // Per the C# dumper, GObjects is located at a fixed offset from GNames.
+   
     uintptr_t gobjectsAddress = gnamesAddress + 0x48;
 
     Console.Write("[Core Module] Found GNames at: " + Format::ToHex(reinterpret_cast<void*>(gnamesAddress)));
     Console.Write("[Core Module] Calculated GObjects at: " + Format::ToHex(reinterpret_cast<void*>(gobjectsAddress)));
 
-    // Assign the found addresses to the global pointers.
+   
     GNames = reinterpret_cast<TArray<FNameEntry*>*>(gnamesAddress);
     GObjects = reinterpret_cast<TArray<UObject*>*>(gobjectsAddress);
 
-    // Now validate the pointers to ensure they are correct.
+   
     if (AreGlobalsValid())
     {
         Console.Notify("[Core Module] Global Objects: " + Format::ToHex(GObjects));

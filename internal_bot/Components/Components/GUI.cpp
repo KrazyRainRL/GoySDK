@@ -7,6 +7,7 @@
 #include <cmath>
 #include <mutex>
 #include <shlobj.h>
+#include <thread>
 
 #include "../ImGui/Kiero/kiero.h"
 #include "../ImGui/imgui.h"
@@ -14,13 +15,10 @@
 #include "../ImGui/imgui_impl_dx11.h"
 #include "../ImGui/imgui_stdlib.h"
 #include "Main.hpp"
-#include "../../Example.hpp"
-#include "../../GoySDK/GoySDKModule.hpp"
-#include "../../GoySDK/DiscreteActionMask.hpp"
+#include "../../OverlayRenderer.hpp"
+#include "../../GoySDK/BotModule.hpp"
+#include "../../GoySDK/ActionMask.hpp"
 
-// ============================================================================
-//  Console Buffer
-// ============================================================================
 
 struct ConsoleBuffer {
     struct LogEntry {
@@ -64,9 +62,6 @@ static ImVec4 TextColorToImVec4(TextColors c) {
     }
 }
 
-// ============================================================================
-//  D3D11 Hook
-// ============================================================================
 
 typedef HRESULT(__stdcall* Present)(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags);
 typedef LRESULT(CALLBACK* WNDPROC)(HWND, UINT, WPARAM, LPARAM);
@@ -85,6 +80,7 @@ static ImFont* g_FontMain = nullptr;
 static ImFont* g_FontBold = nullptr;
 static ImFont* g_FontMono = nullptr;
 static bool g_FontsLoaded = false;
+
 
 GUIComponent::GUIComponent() : Component("UserInterface", "Displays an interface") { OnCreate(); }
 GUIComponent::~GUIComponent() { OnDestroy(); }
@@ -121,8 +117,10 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
 DWORD WINAPI MainThread()
 {
     bool init_hook = false;
+    int attempts = 0;
     do
     {
+        attempts++;
         if (kiero::init(kiero::RenderType::D3D11) == kiero::Status::Success)
         {
             kiero::bind(8, (void**)&oPresent, hkPresent);
@@ -192,47 +190,47 @@ LRESULT __stdcall GUIComponent::WndProc(const HWND hWnd, UINT uMsg, WPARAM wPara
     return CallWindowProc(oWndProc, hWnd, uMsg, wParam, lParam);
 }
 
-// ============================================================================
-//  Theme — Even SDK-inspired clean dark
-// ============================================================================
 
+// ─── ABUSE palette ── matches GoyLoader PremiumPalette.xaml ──
 namespace Theme {
-    static const ImVec4 Bg         = ImVec4(0.06f, 0.06f, 0.08f, 0.97f);
-    static const ImVec4 BgChild    = ImVec4(0.08f, 0.08f, 0.10f, 1.00f);
-    static const ImVec4 BgFrame    = ImVec4(0.11f, 0.11f, 0.14f, 1.00f);
-    static const ImVec4 BgHover    = ImVec4(0.15f, 0.15f, 0.19f, 1.00f);
-    static const ImVec4 Border     = ImVec4(0.18f, 0.18f, 0.22f, 0.50f);
+    static const ImVec4 Bg         = ImVec4(0.040f, 0.040f, 0.059f, 0.97f); // #0A0A0F
+    static const ImVec4 BgChild    = ImVec4(0.067f, 0.067f, 0.094f, 1.00f); // #111118
+    static const ImVec4 BgFrame    = ImVec4(0.086f, 0.086f, 0.122f, 1.00f); // #16161F
+    static const ImVec4 BgHover    = ImVec4(0.110f, 0.110f, 0.157f, 1.00f); // #1C1C28
+    static const ImVec4 Border     = ImVec4(0.118f, 0.118f, 0.165f, 0.50f); // #1E1E2A
 
-    static const ImVec4 Accent     = ImVec4(0.85f, 0.22f, 0.25f, 1.00f);
-    static const ImVec4 AccentDim  = ImVec4(0.60f, 0.15f, 0.18f, 1.00f);
-    static const ImVec4 AccentBg   = ImVec4(0.50f, 0.12f, 0.15f, 0.30f);
+    static const ImVec4 Accent     = ImVec4(0.831f, 0.169f, 0.220f, 1.00f); // #D42B38
+    static const ImVec4 AccentDim  = ImVec4(0.549f, 0.110f, 0.141f, 1.00f); // #8C1C24
+    static const ImVec4 AccentBg   = ImVec4(0.831f, 0.169f, 0.220f, 0.20f);
 
-    static const ImVec4 Text       = ImVec4(0.88f, 0.88f, 0.92f, 1.00f);
-    static const ImVec4 TextDim    = ImVec4(0.45f, 0.45f, 0.52f, 1.00f);
-    static const ImVec4 TextMuted  = ImVec4(0.28f, 0.28f, 0.34f, 1.00f);
+    static const ImVec4 Text       = ImVec4(0.910f, 0.910f, 0.941f, 1.00f); // #E8E8F0
+    static const ImVec4 TextDim    = ImVec4(0.502f, 0.502f, 0.596f, 1.00f); // #808098
+    static const ImVec4 TextMuted  = ImVec4(0.314f, 0.314f, 0.416f, 1.00f); // #50506A
 
-    static const ImVec4 Green      = ImVec4(0.30f, 0.85f, 0.50f, 1.00f);
+    static const ImVec4 Green      = ImVec4(0.220f, 0.851f, 0.459f, 1.00f); // #38D975
+    static const ImVec4 Warn       = ImVec4(0.910f, 0.659f, 0.188f, 1.00f); // #E8A830
 }
 
 static void ApplyTheme()
 {
     ImGuiStyle& s = ImGui::GetStyle();
-    s.WindowPadding     = ImVec2(16, 12);
-    s.WindowRounding    = 8.0f;
+    s.WindowPadding     = ImVec2(14, 10);
+    s.WindowRounding    = 6.0f;
     s.WindowBorderSize  = 1.0f;
-    s.ChildRounding     = 6.0f;
+    s.ChildRounding     = 4.0f;
     s.ChildBorderSize   = 0.0f;
     s.FramePadding      = ImVec2(8, 5);
-    s.FrameRounding     = 4.0f;
+    s.FrameRounding     = 3.0f;
     s.FrameBorderSize   = 0.0f;
-    s.ItemSpacing       = ImVec2(10, 8);
+    s.ItemSpacing       = ImVec2(8, 5);
     s.ItemInnerSpacing  = ImVec2(6, 4);
-    s.GrabMinSize       = 12.0f;
-    s.GrabRounding      = 3.0f;
-    s.ScrollbarRounding = 4.0f;
-    s.ScrollbarSize     = 8.0f;
-    s.PopupRounding     = 6.0f;
+    s.GrabMinSize       = 10.0f;
+    s.GrabRounding      = 2.0f;
+    s.ScrollbarRounding = 3.0f;
+    s.ScrollbarSize     = 6.0f;
+    s.PopupRounding     = 4.0f;
     s.PopupBorderSize   = 1.0f;
+    s.TabRounding       = 3.0f;
     s.Alpha             = 1.0f;
 
     auto& c = s.Colors;
@@ -247,7 +245,7 @@ static void ApplyTheme()
     c[ImGuiCol_FrameBgHovered]       = Theme::BgHover;
     c[ImGuiCol_FrameBgActive]        = Theme::AccentDim;
     c[ImGuiCol_TitleBg]              = Theme::Bg;
-    c[ImGuiCol_TitleBgActive]        = Theme::Bg;
+    c[ImGuiCol_TitleBgActive]        = ImVec4(0.067f, 0.067f, 0.094f, 1.0f);
     c[ImGuiCol_TitleBgCollapsed]     = Theme::Bg;
     c[ImGuiCol_ScrollbarBg]          = ImVec4(0,0,0,0);
     c[ImGuiCol_ScrollbarGrab]        = Theme::BgHover;
@@ -263,17 +261,15 @@ static void ApplyTheme()
     c[ImGuiCol_HeaderHovered]        = Theme::BgHover;
     c[ImGuiCol_HeaderActive]         = Theme::AccentDim;
     c[ImGuiCol_Separator]            = Theme::Border;
+    c[ImGuiCol_SeparatorHovered]     = Theme::AccentDim;
+    c[ImGuiCol_SeparatorActive]      = Theme::Accent;
     c[ImGuiCol_ResizeGrip]           = ImVec4(0,0,0,0);
     c[ImGuiCol_Tab]                  = Theme::BgChild;
     c[ImGuiCol_TabHovered]           = Theme::BgHover;
     c[ImGuiCol_TabActive]            = Theme::AccentDim;
 }
 
-// ============================================================================
-//  Custom Widgets
-// ============================================================================
 
-// iOS-style toggle switch
 static bool ToggleSwitch(const char* str_id, bool* v) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -289,7 +285,7 @@ static bool ToggleSwitch(const char* str_id, bool* v) {
         changed = true;
     }
 
-    // Track
+   
     ImU32 trackCol;
     if (*v) {
         trackCol = ImGui::ColorConvertFloat4ToU32(Theme::Accent);
@@ -298,7 +294,7 @@ static bool ToggleSwitch(const char* str_id, bool* v) {
     }
     draw->AddRectFilled(p, ImVec2(p.x + width, p.y + height), trackCol, radius);
 
-    // Knob
+   
     float knobX = *v ? (p.x + width - radius) : (p.x + radius);
     draw->AddCircleFilled(ImVec2(knobX, p.y + radius), radius - 2.0f,
                           ImGui::ColorConvertFloat4ToU32(ImVec4(1,1,1,1)));
@@ -306,7 +302,7 @@ static bool ToggleSwitch(const char* str_id, bool* v) {
     return changed;
 }
 
-// Section header with dot indicator (● Section Name)
+
 static void SectionHeader(const char* label) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -319,14 +315,14 @@ static void SectionHeader(const char* label) {
     if (g_FontBold) ImGui::PopFont();
 }
 
-// Label + value on opposite sides
+
 static void LabelValue(const char* label, const char* value) {
     ImGui::TextColored(Theme::TextDim, "%s", label);
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(value).x);
     ImGui::TextColored(Theme::Text, "%s", value);
 }
 
-// Slider with label and value preview
+
 static bool LabelSliderFloat(const char* label, const char* id, float* v, float mn, float mx, const char* fmt) {
     char valBuf[32];
     snprintf(valBuf, sizeof(valBuf), fmt, *v);
@@ -352,33 +348,30 @@ static const char* GetModelNameForIndex(int modelIdx) {
     return GoySDK::kModelProfiles[modelIdx].name;
 }
 
-// ============================================================================
-//  Tab Content
-// ============================================================================
 
 static void DrawMainTab() {
-    auto& cfg = GoySDKMod.GetConfig();
-    int currentModel = GoySDKMod.GetCurrentModelIdx();
-    bool active = GoySDKMod.IsActive();
+    auto& cfg = BotMod.GetConfig();
+    int currentModel = BotMod.GetCurrentModelIdx();
+    bool active = BotMod.IsActive();
     float contentW = ImGui::GetContentRegionAvail().x;
     float colW = (contentW - 20) * 0.5f;
 
-    // ---- Left Column: Bot Controls ----
-    ImGui::BeginChild("LeftCol", ImVec2(colW, -1), false);
+   
+    ImGui::BeginChild("LeftCol", ImVec2(colW, -1), false, ImGuiWindowFlags_NoScrollbar);
     {
         SectionHeader("Bot Controls");
         ImGui::Spacing();
 
-        int numSlots = GoySDKMod.GetLocalPlayerCount();
+        int numSlots = BotMod.GetLocalPlayerCount();
         if (numSlots < 1) numSlots = 1;
         const int profileCount = static_cast<int>(GoySDK::kModelProfiles.size());
 
-        // Model dropdown — only shown when 1 player (no splitscreen)
+       
         if (numSlots <= 1) {
             ImGui::TextColored(Theme::TextDim, "Model (Slot 0)");
             if (currentModel < 0 || currentModel >= profileCount) currentModel = 0;
 
-            bool loading = GoySDKMod.IsModelLoading();
+            bool loading = BotMod.IsModelLoading();
             if (loading) ImGui::BeginDisabled();
             ImGui::SetNextItemWidth(-1);
             if (ImGui::BeginCombo("##Model", loading ? "Loading..." : GetModelNameForIndex(currentModel))) {
@@ -386,9 +379,9 @@ static void DrawMainTab() {
                     const bool selected = (currentModel == i);
                     if (ImGui::Selectable(GoySDK::kModelProfiles[i].name, selected)) {
                         currentModel = i;
-                        if (currentModel != GoySDKMod.GetCurrentModelIdx()) {
+                        if (currentModel != BotMod.GetCurrentModelIdx()) {
                             Main.Execute([currentModel]() {
-                                GoySDKMod.SwitchModel(currentModel);
+                                BotMod.SwitchModel(currentModel);
                             });
                         }
                     }
@@ -403,19 +396,19 @@ static void DrawMainTab() {
             ImGui::Spacing();
         }
 
-        // Enable bot toggle
+       
         ImGui::TextColored(Theme::TextDim, "Enable Bot");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
         bool botState = active;
         if (ToggleSwitch("##BotToggle", &botState)) {
             Main.Execute([]() {
-                GoySDKMod.ToggleBot();
+                BotMod.ToggleBot();
             });
         }
 
         ImGui::Spacing();
 
-        // Status
+       
         ImGui::TextColored(Theme::TextDim, "Status");
         ImGui::SameLine();
         if (active) {
@@ -426,16 +419,16 @@ static void DrawMainTab() {
 
         ImGui::Spacing();
 
-        // Model info — pulled from profiles
+       
         if (currentModel >= 0 && currentModel < (int)GoySDK::kModelProfiles.size()) {
             const auto& prof = GoySDK::kModelProfiles[currentModel];
             ImGui::TextColored(Theme::TextDim, "%s", prof.description);
 
-            // Mode tag
+           
             ImGui::SameLine();
             ImGui::TextColored(Theme::Accent, "[%s]", prof.supportedModes);
 
-            // Obs count
+           
             char obsBuf[32];
             snprintf(obsBuf, sizeof(obsBuf), "%d obs", cfg.GetExpectedObsCount());
             ImGui::TextColored(Theme::TextMuted, "%s", obsBuf);
@@ -444,15 +437,15 @@ static void DrawMainTab() {
         ImGui::Spacing();
         ImGui::Spacing();
 
-        // ---- Splitscreen Section ----
+       
         SectionHeader("Splitscreen");
         ImGui::Spacing();
 
-        // Per-player model dropdowns — only shown when 2+ players
+       
         if (numSlots >= 2) {
             for (int s = 0; s < numSlots; s++) {
                 ImGui::PushID(s);
-                auto& slot = GoySDKMod.GetSlot(s);
+                auto& slot = BotMod.GetSlot(s);
                 int comboIdx = slot.modelIdx + 1;
 
                 char slotLabel[32];
@@ -471,7 +464,7 @@ static void DrawMainTab() {
                     if (ImGui::Selectable("Human", humanSelected)) {
                         const int slotIndex = s;
                         Main.Execute([slotIndex]() {
-                            GoySDKMod.AssignModel(slotIndex, -1);
+                            BotMod.AssignModel(slotIndex, -1);
                         });
                         comboIdx = 0;
                     }
@@ -485,7 +478,7 @@ static void DrawMainTab() {
                             const int slotIndex = s;
                             const int selectedModel = modelIdx;
                             Main.Execute([slotIndex, selectedModel]() {
-                                GoySDKMod.AssignModel(slotIndex, selectedModel);
+                                BotMod.AssignModel(slotIndex, selectedModel);
                             });
                             comboIdx = modelIdx + 1;
                         }
@@ -499,16 +492,16 @@ static void DrawMainTab() {
             ImGui::Spacing();
         }
 
-        // Add/Remove Splitscreen buttons
-        bool inGame = GoySDKMod.IsInGame();
-        bool canAdd = (numSlots < GoySDKMod.kMaxSlots) && !inGame;
+       
+        bool inGame = BotMod.IsInGame();
+        bool canAdd = (numSlots < BotMod.kMaxSlots) && !inGame;
         if (!canAdd) ImGui::BeginDisabled();
         ImGui::PushStyleColor(ImGuiCol_Button, Theme::AccentDim);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Theme::Accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.30f, 0.33f, 1.0f));
         if (ImGui::Button("Add Splitscreen", ImVec2(-1, 0))) {
             Main.Execute([]() {
-                GoySDKMod.AddSplitscreen();
+                BotMod.AddSplitscreen();
             });
         }
         ImGui::PopStyleColor(3);
@@ -521,7 +514,7 @@ static void DrawMainTab() {
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, Theme::AccentDim);
             if (ImGui::Button("Remove Splitscreen", ImVec2(-1, 0))) {
                 Main.Execute([]() {
-                    GoySDKMod.RemoveSplitscreen();
+                    BotMod.RemoveSplitscreen();
                 });
             }
             ImGui::PopStyleColor(3);
@@ -531,13 +524,13 @@ static void DrawMainTab() {
 
     ImGui::SameLine(0, 20);
 
-    // ---- Right Column: Humanizer ----
-    ImGui::BeginChild("RightCol", ImVec2(0, -1), false);
+   
+    ImGui::BeginChild("RightCol", ImVec2(0, -1), false, ImGuiWindowFlags_NoScrollbar);
     {
         SectionHeader("Humanizer");
         ImGui::Spacing();
 
-        // Enable toggle
+       
         ImGui::TextColored(Theme::TextDim, "Enable Humanizer");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
         ToggleSwitch("##HumToggle", &cfg.humanize);
@@ -556,21 +549,46 @@ static void DrawMainTab() {
         ImGui::Spacing();
         ImGui::Spacing();
 
+        SectionHeader("Inference");
+        ImGui::Spacing();
+
+        const bool cudaAvail = BotMod.IsCudaInferenceAvailable();
+        bool useCuda = cfg.inferenceBackend == GoySDK::InferenceBackend::Cuda0;
+        ImGui::TextColored(Theme::TextDim, "Policy device");
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
+        ImGui::BeginDisabled(!cudaAvail);
+        if (ToggleSwitch("##InferToggle", &useCuda)) {
+            const auto backend = useCuda ? GoySDK::InferenceBackend::Cuda0 : GoySDK::InferenceBackend::CPU;
+            Main.Execute([backend]() { GoySDK::BotModule::SetInferenceBackend(backend); });
+        }
+        ImGui::EndDisabled();
+        ImGui::TextColored(Theme::TextMuted, useCuda ? "GPU (CUDA:0)" : "CPU");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(!cudaAvail
+            ? "CUDA unavailable - update GPU driver and use CUDA LibTorch build"
+            : (useCuda ? "NVIDIA GPU (CUDA device 0)" : "CPU inference"));
+
+        ImGui::Spacing();
+        ImGui::Spacing();
+
         SectionHeader("Input Method");
         ImGui::Spacing();
 
-        bool useViGem = (GoySDKMod.GetInputMethod() == GoySDK::InputMethod::ViGem);
+        const bool vigemAvail = BotMod.IsViGEmInputAvailable();
+        bool useViGem = vigemAvail && (BotMod.GetInputMethod() == GoySDK::InputMethod::ViGem);
         ImGui::TextColored(Theme::TextDim, "ViGEm Controller");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
+        ImGui::BeginDisabled(!vigemAvail);
         if (ToggleSwitch("##InputToggle", &useViGem)) {
             const auto method = useViGem ? GoySDK::InputMethod::ViGem : GoySDK::InputMethod::Internal;
             Main.Execute([method]() {
-                GoySDKMod.SetInputMethod(method);
+                BotMod.SetInputMethod(method);
             });
         }
-        ImGui::TextColored(Theme::TextMuted, useViGem
-            ? "Virtual Xbox 360 controller (ViGEmBus)"
-            : "SDK bOverrideInput (direct)");
+        ImGui::EndDisabled();
+        ImGui::TextColored(Theme::TextMuted, useViGem ? "Virtual Xbox 360" : "SDK direct");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(!vigemAvail
+            ? "ViGEmBus not installed - using SDK bOverrideInput"
+            : (useViGem ? "Virtual Xbox 360 controller via ViGEmBus" : "SDK bOverrideInput (direct)"));
 
         ImGui::Spacing();
         ImGui::Spacing();
@@ -604,7 +622,7 @@ static void DrawSettingsTab() {
     SectionHeader("Info");
     ImGui::Spacing();
 
-    auto& cfg = GoySDKMod.GetConfig();
+    auto& cfg = BotMod.GetConfig();
     const char* modelName = cfg.GetProfileName();
     LabelValue("Active Model", modelName);
 
@@ -618,13 +636,18 @@ static void DrawSettingsTab() {
     LabelValue("Action Space", actionBuf);
     LabelValue("Engine", "GigaLearn");
 
-    const char* inputMethodName = (GoySDKMod.GetInputMethod() == GoySDK::InputMethod::ViGem)
+    const char* inferName = BotMod.IsCudaInferenceAvailable() && cfg.inferenceBackend == GoySDK::InferenceBackend::Cuda0
+        ? "NVIDIA CUDA (0)"
+        : "CPU";
+    LabelValue("Inference", inferName);
+
+    const char* inputMethodName = (BotMod.GetInputMethod() == GoySDK::InputMethod::ViGem)
         ? "ViGEm" : "Internal";
     LabelValue("Input Method", inputMethodName);
 }
 
 static void DrawConsoleTab() {
-    // Toolbar
+   
     if (ImGui::Button("Clear", ImVec2(50, 0))) g_ConsoleBuffer.Clear();
     ImGui::SameLine();
     ToggleSwitch("##AutoScroll", &g_ConsoleBuffer.autoScroll);
@@ -639,9 +662,8 @@ static void DrawConsoleTab() {
     ImGui::Spacing();
 
 
-    // Console output
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.06f, 0.08f, 1.0f));
-    ImGui::BeginChild("ConsoleOut", ImVec2(-1, -1), true, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::BeginChild("ConsoleOut", ImVec2(-1, -1), false, ImGuiWindowFlags_NoScrollbar);
     {
         if (g_FontMono) ImGui::PushFont(g_FontMono);
 
@@ -666,9 +688,6 @@ static void DrawConsoleTab() {
     ImGui::PopStyleColor();
 }
 
-// ============================================================================
-//  Visuals Tab
-// ============================================================================
 
 static void DrawVisualsTab() {
     float contentW = ImGui::GetContentRegionAvail().x;
@@ -678,15 +697,15 @@ static void DrawVisualsTab() {
 
     ImGui::TextColored(Theme::TextDim, "Show My Boost");
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-    ToggleSwitch("##ShowMyBoost", &Example.showMyBoost);
+    ToggleSwitch("##ShowMyBoost", &OverlayMod.showMyBoost);
 
     ImGui::TextColored(Theme::TextDim, "Show Enemy Boost");
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-    ToggleSwitch("##ShowEnemyBoost", &Example.showEnemyBoost);
+    ToggleSwitch("##ShowEnemyBoost", &OverlayMod.showEnemyBoost);
 
     ImGui::TextColored(Theme::TextDim, "Draw Ball Center");
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-    ToggleSwitch("##DrawBallCenter", &Example.drawBallCenter);
+    ToggleSwitch("##DrawBallCenter", &OverlayMod.drawBallCenter);
 
     ImGui::Spacing();
     ImGui::Spacing();
@@ -697,36 +716,33 @@ static void DrawVisualsTab() {
     ImGui::BeginDisabled();
     ImGui::TextColored(Theme::TextDim, "Draw Hitbox");
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-    ToggleSwitch("##DrawHitbox", &Example.drawHitbox);
+    ToggleSwitch("##DrawHitbox", &OverlayMod.drawHitbox);
 
     ImGui::TextColored(Theme::TextDim, "Draw Ball Prediction");
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-    ToggleSwitch("##DrawBallPred", &Example.drawBallPrediction);
+    ToggleSwitch("##DrawBallPred", &OverlayMod.drawBallPrediction);
 
     ImGui::TextColored(Theme::TextDim, "Draw Boost Timers");
     ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-    ToggleSwitch("##DrawBoostTimers", &Example.drawBoostTimers);
+    ToggleSwitch("##DrawBoostTimers", &OverlayMod.drawBoostTimers);
     ImGui::EndDisabled();
 
     ImGui::TextColored(Theme::TextMuted, "(coming soon)");
 }
 
-// ============================================================================
-//  Automation Tab
-// ============================================================================
 
 static void DrawAutomationTab() {
     float contentW = ImGui::GetContentRegionAvail().x;
     float colW = (contentW - 20) * 0.5f;
 
-    ImGui::BeginChild("AutoLeftCol", ImVec2(colW, -1), false);
+    ImGui::BeginChild("AutoLeftCol", ImVec2(colW, -1), false, ImGuiWindowFlags_NoScrollbar);
     {
         SectionHeader("Replay");
         ImGui::Spacing();
 
         ImGui::TextColored(Theme::TextDim, "Auto Skip Replay");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-        ToggleSwitch("##AutoSkipReplay", &GoySDKMod.AutoSkipReplay());
+        ToggleSwitch("##AutoSkipReplay", &BotMod.AutoSkipReplay());
         ImGui::TextColored(Theme::TextMuted, "Presses jump to skip goal replays");
 
         ImGui::Spacing();
@@ -737,13 +753,13 @@ static void DrawAutomationTab() {
 
         ImGui::TextColored(Theme::TextDim, "Auto Forfeit");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-        ToggleSwitch("##AutoForfeit", &GoySDKMod.AutoForfeit());
+        ToggleSwitch("##AutoForfeit", &BotMod.AutoForfeit());
 
-        if (GoySDKMod.AutoForfeit()) {
+        if (BotMod.AutoForfeit()) {
             ImGui::Spacing();
-            LabelSliderInt("Score Diff Threshold", "##ForfeitDiff", &GoySDKMod.AutoForfeitScoreDiff(), 1, 10);
+            LabelSliderInt("Score Diff Threshold", "##ForfeitDiff", &BotMod.AutoForfeitScoreDiff(), 1, 10);
             ImGui::Spacing();
-            LabelSliderInt("Time Remaining (sec)", "##ForfeitTime", &GoySDKMod.AutoForfeitTimeSec(), 0, 300);
+            LabelSliderInt("Time Remaining (sec)", "##ForfeitTime", &BotMod.AutoForfeitTimeSec(), 0, 300);
             ImGui::TextColored(Theme::TextMuted, "Votes to forfeit when losing by >= diff with <= time left");
         }
     }
@@ -751,17 +767,17 @@ static void DrawAutomationTab() {
 
     ImGui::SameLine(0, 20);
 
-    ImGui::BeginChild("AutoRightCol", ImVec2(0, -1), false);
+    ImGui::BeginChild("AutoRightCol", ImVec2(0, -1), false, ImGuiWindowFlags_NoScrollbar);
     {
         SectionHeader("Matchmaking");
         ImGui::Spacing();
 
         ImGui::TextColored(Theme::TextDim, "Auto Requeue");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-        if (ToggleSwitch("##AutoRequeue", &GoySDKMod.AutoRequeue())) {
-            if (GoySDKMod.AutoRequeue()) {
+        if (ToggleSwitch("##AutoRequeue", &BotMod.AutoRequeue())) {
+            if (BotMod.AutoRequeue()) {
                 Console.Write("[GoySDK] Auto Requeue: not yet implemented");
-                GoySDKMod.AutoRequeue() = false;
+                BotMod.AutoRequeue() = false;
             }
         }
         ImGui::TextColored(Theme::TextMuted, "(coming soon)");
@@ -774,10 +790,10 @@ static void DrawAutomationTab() {
 
         ImGui::TextColored(Theme::TextDim, "Auto Chat");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 34 + ImGui::GetCursorPosX());
-        if (ToggleSwitch("##AutoChat", &GoySDKMod.AutoChat())) {
-            if (GoySDKMod.AutoChat()) {
+        if (ToggleSwitch("##AutoChat", &BotMod.AutoChat())) {
+            if (BotMod.AutoChat()) {
                 Console.Write("[GoySDK] Auto Chat: not yet implemented");
-                GoySDKMod.AutoChat() = false;
+                BotMod.AutoChat() = false;
             }
         }
         ImGui::TextColored(Theme::TextMuted, "(placeholder \xe2\x80\x94 not implemented)");
@@ -785,77 +801,57 @@ static void DrawAutomationTab() {
     ImGui::EndChild();
 }
 
-// ============================================================================
-//  Tab Bar
-// ============================================================================
 
-static void DrawTabBar() {
-    const char* tabs[] = {"Main", "Visuals", "Automation", "Settings", "Console"};
-    int tabCount = 5;
-
+static bool NavItem(const char* label, bool selected) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 startPos = ImGui::GetCursorScreenPos();
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    float h = 28.0f;
 
-    for (int i = 0; i < tabCount; i++) {
-        bool selected = (g_SelectedTab == i);
+    ImGui::PushID(label);
+    bool clicked = ImGui::InvisibleButton(label, ImVec2(w, h));
+    bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
 
-        // Transparent button
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0,0,0,0));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0,0,0,0));
+    ImU32 bgCol;
+    if (selected)
+        bgCol = ImGui::ColorConvertFloat4ToU32(Theme::AccentDim);
+    else if (hovered)
+        bgCol = ImGui::ColorConvertFloat4ToU32(Theme::BgHover);
+    else
+        bgCol = 0;
 
-        if (selected && g_FontBold) ImGui::PushFont(g_FontBold);
-        ImGui::PushStyleColor(ImGuiCol_Text, selected ? Theme::Text : Theme::TextDim);
+    if (bgCol) draw->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), bgCol, 4.0f);
 
-        if (ImGui::Button(tabs[i])) g_SelectedTab = i;
-
-        ImGui::PopStyleColor(); // Text
-        if (selected && g_FontBold) ImGui::PopFont();
-        ImGui::PopStyleColor(3); // Button colors
-
-        // Underline indicator
-        if (selected) {
-            ImVec2 btnMin = ImGui::GetItemRectMin();
-            ImVec2 btnMax = ImGui::GetItemRectMax();
-            draw->AddRectFilled(
-                ImVec2(btnMin.x, btnMax.y + 2),
-                ImVec2(btnMax.x, btnMax.y + 4),
-                ImGui::ColorConvertFloat4ToU32(Theme::Accent),
-                2.0f
-            );
-        }
-
-        if (i < tabCount - 1) ImGui::SameLine(0, 6);
+    if (selected) {
+        draw->AddRectFilled(pos, ImVec2(pos.x + 3, pos.y + h),
+                            ImGui::ColorConvertFloat4ToU32(Theme::Accent), 2.0f);
     }
 
-    // Full-width separator line below tabs
-    ImVec2 sepY = ImVec2(startPos.x - 16, ImGui::GetCursorScreenPos().y + 6);
-    float windowW = ImGui::GetWindowWidth();
-    draw->AddLine(sepY, ImVec2(sepY.x + windowW, sepY.y),
-                  ImGui::ColorConvertFloat4ToU32(Theme::Border), 1.0f);
+    ImVec4 textCol = selected ? Theme::Text : (hovered ? Theme::Text : Theme::TextDim);
+    draw->AddText(ImVec2(pos.x + 14, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f),
+                  ImGui::ColorConvertFloat4ToU32(textCol), label);
 
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 14);
+    return clicked;
 }
 
-// ============================================================================
-//  Main Layout
-// ============================================================================
+static void DrawSidebar() {
+    if (g_FontBold) ImGui::PushFont(g_FontBold);
+    ImGui::TextColored(Theme::Accent, ">");
+    ImGui::SameLine(0, 4);
+    ImGui::TextColored(Theme::Text, "ABUSE");
+    if (g_FontBold) ImGui::PopFont();
 
-void GUIComponent::InitMainTab() {
-    DrawTabBar();
+    ImGui::Spacing();
+    ImGui::Spacing();
 
-    switch (g_SelectedTab) {
-        case 0: DrawMainTab(); break;
-        case 1: DrawVisualsTab(); break;
-        case 2: DrawAutomationTab(); break;
-        case 3: DrawSettingsTab(); break;
-        case 4: DrawConsoleTab(); break;
+    const char* tabs[] = {"Main", "Visuals", "Automation", "Settings", "Console"};
+    for (int i = 0; i < 5; i++) {
+        if (NavItem(tabs[i], g_SelectedTab == i))
+            g_SelectedTab = i;
     }
 }
 
-// ============================================================================
-//  Render
-// ============================================================================
 
 void GUIComponent::Render()
 {
@@ -868,27 +864,39 @@ void GUIComponent::Render()
     GUI.DisplayX = IO.DisplaySize.x;
     GUI.DisplayY = IO.DisplaySize.y;
 
-    if (Example.IsInGame) Example.OnRender();
+    if (OverlayMod.IsInGame) OverlayMod.OnRender();
 
-    // Tick ViGEm join countdowns every frame (works at menu, not just in-game)
-    GoySDKMod.TickJoinCountdowns();
+    BotMod.TickJoinCountdowns();
 
     IO.MouseDrawCursor = IsOpen;
 
     if (IsOpen) {
-        ImGui::SetNextWindowSize(ImVec2(760, 460), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(820, 500), ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowTitleAlign, ImVec2(0.0f, 0.5f));
-
-        // Title bar styling
         ImGui::PushStyleColor(ImGuiCol_TitleBg, Theme::Bg);
         ImGui::PushStyleColor(ImGuiCol_TitleBgActive, Theme::Bg);
 
-        ImGui::Begin("GoySDK", &IsOpen,
+        ImGui::Begin("> ABUSE", &IsOpen,
                      ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoScrollbar |
+                     ImGuiWindowFlags_NoScrollWithMouse |
                      ImGuiWindowFlags_NoCollapse);
 
-        InitMainTab();
+        ImGui::BeginChild("Sidebar", ImVec2(130, -1), false, ImGuiWindowFlags_NoScrollbar);
+        DrawSidebar();
+        ImGui::EndChild();
+
+        ImGui::SameLine();
+
+        ImGui::BeginChild("Content", ImVec2(0, -1), false, ImGuiWindowFlags_NoScrollbar);
+        switch (g_SelectedTab) {
+            case 0: DrawMainTab(); break;
+            case 1: DrawVisualsTab(); break;
+            case 2: DrawAutomationTab(); break;
+            case 3: DrawSettingsTab(); break;
+            case 4: DrawConsoleTab(); break;
+        }
+        ImGui::EndChild();
 
         ImGui::End();
         ImGui::PopStyleColor(2);

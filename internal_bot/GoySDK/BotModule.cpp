@@ -1,7 +1,8 @@
-#include "GoySDKModule.hpp"
-#include "DiscreteActionMask.hpp"
-#include "StateSemantics.hpp"
+#include "BotModule.hpp"
+#include "ActionMask.hpp"
+#include "GameState.hpp"
 #include <RLInference.hpp>
+#include <torch/torch.h>
 
 #include <filesystem>
 #include <cmath>
@@ -10,99 +11,95 @@
 
 namespace GoySDK {
 
-// Boost pad positions matching CommonValues::BOOST_LOCATIONS (RLGymCPP).
+
 const FVector BOOST_LOCATIONS[34] = {
-    {    0.f, -4240.f,   73.f},  // 0  big mid-back blue
-    {-1792.f, -4184.f,   73.f},  // 1  big corner blue-left
-    { 1792.f, -4184.f,   73.f},  // 2  big corner blue-right
-    {-3072.f, -4096.f,   73.f},  // 3  big far corner blue-left
-    { 3072.f, -4096.f,   73.f},  // 4  big far corner blue-right
-    { -940.f, -3308.f,   73.f},  // 5  small
-    {  940.f, -3308.f,   73.f},  // 6  small
-    {    0.f, -2816.f,   73.f},  // 7  small
-    {-3584.f, -2484.f,   73.f},  // 8  big side blue-left
-    { 3584.f, -2484.f,   73.f},  // 9  big side blue-right
-    {-1788.f, -2300.f,   73.f},  // 10 small
-    { 1788.f, -2300.f,   73.f},  // 11 small
-    {-2048.f, -1036.f,   73.f},  // 12 small
-    {    0.f, -1024.f,   73.f},  // 13 small
-    { 2048.f, -1036.f,   73.f},  // 14 small
-    {-3584.f,     0.f,   73.f},  // 15 big mid-side left
-    {-1024.f,     0.f,   73.f},  // 16 small
-    { 1024.f,     0.f,   73.f},  // 17 small
-    { 3584.f,     0.f,   73.f},  // 18 big mid-side right
-    {-2048.f,  1036.f,   73.f},  // 19 small
-    {    0.f,  1024.f,   73.f},  // 20 small
-    { 2048.f,  1036.f,   73.f},  // 21 small
-    {-1788.f,  2300.f,   73.f},  // 22 small
-    { 1788.f,  2300.f,   73.f},  // 23 small
-    {-3584.f,  2484.f,   73.f},  // 24 big side orange-left
-    { 3584.f,  2484.f,   73.f},  // 25 big side orange-right
-    {    0.f,  2816.f,   73.f},  // 26 small
-    { -940.f,  3308.f,   73.f},  // 27 small
-    {  940.f,  3308.f,   73.f},  // 28 small
-    {-3072.f,  4096.f,   73.f},  // 29 big far corner orange-left
-    { 3072.f,  4096.f,   73.f},  // 30 big far corner orange-right
-    {-1792.f,  4184.f,   73.f},  // 31 big corner orange-left
-    { 1792.f,  4184.f,   73.f},  // 32 big corner orange-right
-    {    0.f,  4240.f,   73.f},  // 33 big mid-back orange
+    {    0.f, -4240.f,   73.f}, 
+    {-1792.f, -4184.f,   73.f}, 
+    { 1792.f, -4184.f,   73.f}, 
+    {-3072.f, -4096.f,   73.f}, 
+    { 3072.f, -4096.f,   73.f}, 
+    { -940.f, -3308.f,   73.f}, 
+    {  940.f, -3308.f,   73.f}, 
+    {    0.f, -2816.f,   73.f}, 
+    {-3584.f, -2484.f,   73.f}, 
+    { 3584.f, -2484.f,   73.f}, 
+    {-1788.f, -2300.f,   73.f}, 
+    { 1788.f, -2300.f,   73.f}, 
+    {-2048.f, -1036.f,   73.f}, 
+    {    0.f, -1024.f,   73.f}, 
+    { 2048.f, -1036.f,   73.f}, 
+    {-3584.f,     0.f,   73.f}, 
+    {-1024.f,     0.f,   73.f}, 
+    { 1024.f,     0.f,   73.f}, 
+    { 3584.f,     0.f,   73.f}, 
+    {-2048.f,  1036.f,   73.f}, 
+    {    0.f,  1024.f,   73.f}, 
+    { 2048.f,  1036.f,   73.f}, 
+    {-1788.f,  2300.f,   73.f}, 
+    { 1788.f,  2300.f,   73.f}, 
+    {-3584.f,  2484.f,   73.f}, 
+    { 3584.f,  2484.f,   73.f}, 
+    {    0.f,  2816.f,   73.f}, 
+    { -940.f,  3308.f,   73.f}, 
+    {  940.f,  3308.f,   73.f}, 
+    {-3072.f,  4096.f,   73.f}, 
+    { 3072.f,  4096.f,   73.f}, 
+    {-1792.f,  4184.f,   73.f}, 
+    { 1792.f,  4184.f,   73.f}, 
+    {    0.f,  4240.f,   73.f}, 
 };
 
-// --- Static members ---
-std::array<PlayerBotSlot, 4>  GoySDKModule::playerSlots_;
-int                           GoySDKModule::localPlayerCount_ = 0;
-AGameEvent_Soccar_TA*         GoySDKModule::gameEvent_ = nullptr;
-bool                          GoySDKModule::botActive_ = false;
-PhysSnapshot                  GoySDKModule::ballSnapshot_{};
-std::vector<PlayerSnapshot>   GoySDKModule::allPlayers_;
-std::array<BoostPadState, 34> GoySDKModule::padStates_;
-std::array<std::chrono::steady_clock::time_point, 34> GoySDKModule::padPickupTimes_;
-std::array<bool, 34>          GoySDKModule::padWasAvailable_;
-bool                          GoySDKModule::isKickoff_ = false;
-float                         GoySDKModule::kickoffTimer_ = 0.0f;
-int                           GoySDKModule::lastFrameTickCount_ = -1;
-bool                          GoySDKModule::boostDiagDone_ = false;
-ViGemController               GoySDKModule::vigemCtrl_;
-InputMethod                   GoySDKModule::inputMethod_ = InputMethod::Internal;
-std::array<int, 4>            GoySDKModule::joinPressCountdown_ = {};
-
-bool                          GoySDKModule::autoSkipReplay_ = false;
-bool                          GoySDKModule::modelLoading_ = false;
-bool                          GoySDKModule::autoForfeit_ = false;
-int                           GoySDKModule::autoForfeitScoreDiff_ = 5;
-int                           GoySDKModule::autoForfeitTimeSec_ = 30;
-bool                          GoySDKModule::autoRequeue_ = false;
-bool                          GoySDKModule::autoChat_ = false;
-int                           GoySDKModule::skipReplayCooldown_ = 0;
-bool                          GoySDKModule::forfeitVotedThisMatch_ = false;
-
-// Big pads respawn in 10s, small pads in 4s.
-static bool IsBigPad(int idx) {
-    static const bool big[34] = {
-        1,1,1,1,1, 0,0,0, 1,1, 0,0,0,0,0, 1,0,0,1, 0,0,0,0,0, 1,1, 0,0,0, 1,1,1,1,1
-    };
-    return big[idx];
+// Matches RocketSim LOCS_BIG_SOCCAR order interleaved with small pads in BOOST_LOCATIONS.
+static constexpr bool IsBigPad(int idx) {
+    return idx == 3 || idx == 4 || idx == 15 || idx == 18 || idx == 29 || idx == 30;
 }
 
-// Model file base path (same directory as the injected DLL)
+std::array<PlayerBotSlot, 4>  BotModule::playerSlots_;
+int                           BotModule::localPlayerCount_ = 0;
+AGameEvent_Soccar_TA*         BotModule::gameEvent_ = nullptr;
+std::atomic<bool>             BotModule::botActive_{false};
+std::mutex                    BotModule::guiMutex_;
+PhysSnapshot                  BotModule::ballSnapshot_{};
+std::vector<PlayerSnapshot>   BotModule::allPlayers_;
+std::array<BoostPadState, 34> BotModule::padStates_;
+std::array<std::chrono::steady_clock::time_point, 34> BotModule::padPickupTimes_;
+std::array<bool, 34>          BotModule::padWasAvailable_;
+bool                          BotModule::isKickoff_ = false;
+float                         BotModule::kickoffTimer_ = 0.0f;
+int                           BotModule::lastFrameTickCount_ = -1;
+bool                          BotModule::boostDiagDone_ = false;
+ViGemController               BotModule::vigemCtrl_;
+InputMethod                   BotModule::inputMethod_ = InputMethod::Internal;
+std::array<int, 4>            BotModule::joinPressCountdown_ = {};
+
+bool                          BotModule::autoSkipReplay_ = false;
+bool                          BotModule::modelLoading_ = false;
+bool                          BotModule::autoForfeit_ = false;
+int                           BotModule::autoForfeitScoreDiff_ = 5;
+int                           BotModule::autoForfeitTimeSec_ = 30;
+bool                          BotModule::autoRequeue_ = false;
+bool                          BotModule::autoChat_ = false;
+int                           BotModule::skipReplayCooldown_ = 0;
+bool                          BotModule::forfeitVotedThisMatch_ = false;
+
+
+
 static std::filesystem::path GetBasePath() {
     char dllPath[MAX_PATH];
     HMODULE hm = nullptr;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCSTR>(&GoySDKModule::Initialize), &hm);
+                       reinterpret_cast<LPCSTR>(&BotModule::Initialize), &hm);
     GetModuleFileNameA(hm, dllPath, MAX_PATH);
     return std::filesystem::path(dllPath).parent_path();
 }
 
-// ---------------------------------------------------------------------------
-//  Unified input delivery
-// ---------------------------------------------------------------------------
 
-void GoySDKModule::ApplySlotInput(int slotIdx, APlayerController_TA* pc,
+
+void BotModule::ApplySlotInput(int slotIdx, APlayerController_TA* pc,
                                    float throttle, float steer, float pitch, float yaw, float roll,
                                    bool jump, bool boost, bool handbrake) {
     if (inputMethod_ == InputMethod::ViGem) {
-        // Lazy-connect pad on first use
+       
         if (!vigemCtrl_.IsPadConnected(slotIdx)) {
             if (!vigemCtrl_.IsInitialized()) vigemCtrl_.Initialize();
             if (vigemCtrl_.ConnectPad(slotIdx)) {
@@ -130,13 +127,30 @@ void GoySDKModule::ApplySlotInput(int slotIdx, APlayerController_TA* pc,
     }
 }
 
-void GoySDKModule::SetInputMethod(InputMethod m) {
+bool BotModule::IsViGEmInputAvailable() {
+    return vigemCtrl_.IsInitialized();
+}
+
+bool BotModule::IsCudaInferenceAvailable() {
+    return torch::cuda::is_available();
+}
+
+void BotModule::SetInferenceBackend(InferenceBackend backend) {
+    for (int i = 0; i < kMaxSlots; ++i) {
+        playerSlots_[i].config.inferenceBackend = backend;
+        if (playerSlots_[i].modelIdx >= 0) {
+            LoadBotForSlot(i, playerSlots_[i].modelIdx);
+        }
+    }
+}
+
+void BotModule::SetInputMethod(InputMethod m) {
     if (m == inputMethod_) return;
 
     InputMethod old = inputMethod_;
     inputMethod_ = m;
 
-    // Switching away from ViGem — send neutral and disconnect all pads
+   
     if (old == InputMethod::ViGem) {
         for (int i = 0; i < kMaxSlots; i++) {
             vigemCtrl_.SendNeutral(i);
@@ -144,7 +158,7 @@ void GoySDKModule::SetInputMethod(InputMethod m) {
         }
     }
 
-    // Switching to ViGem — ensure bus client is initialized and connect pad 0
+   
     if (m == InputMethod::ViGem) {
         if (!vigemCtrl_.IsInitialized()) {
             if (!vigemCtrl_.Initialize()) {
@@ -153,14 +167,14 @@ void GoySDKModule::SetInputMethod(InputMethod m) {
                 return;
             }
         }
-        // Connect pad 0 now so RL recognizes the controller before a game starts
+       
         if (!vigemCtrl_.IsPadConnected(0)) {
             vigemCtrl_.ConnectPad(0);
             Console.Write("[GoySDK] ViGEm pad 0 connected for primary player.");
         }
     }
 
-    // Switching away from Internal — clear SDK overrides
+   
     if (old == InputMethod::Internal) {
         for (auto& slot : playerSlots_) {
             if (slot.assignedPC) {
@@ -174,16 +188,15 @@ void GoySDKModule::SetInputMethod(InputMethod m) {
     Console.Notify(std::string("[GoySDK] Input method: ") + name);
 }
 
-// ---------------------------------------------------------------------------
 
-GoySDKModule::GoySDKModule()
+BotModule::BotModule()
     : Module("GoySDK", "Neural network Rocket League bot (private matches)", States::STATES_All) {
     OnCreate();
 }
 
-GoySDKModule::~GoySDKModule() { OnDestroy(); }
+BotModule::~BotModule() { OnDestroy(); }
 
-void GoySDKModule::OnCreate() {
+void BotModule::OnCreate() {
     padWasAvailable_.fill(true);
     auto now = std::chrono::steady_clock::now();
     padPickupTimes_.fill(now);
@@ -191,7 +204,7 @@ void GoySDKModule::OnCreate() {
     lastFrameTickCount_ = -1;
 }
 
-void GoySDKModule::OnDestroy() {
+void BotModule::OnDestroy() {
     vigemCtrl_.Shutdown();
     for (auto& slot : playerSlots_) {
         slot.bot.reset();
@@ -199,7 +212,7 @@ void GoySDKModule::OnDestroy() {
     }
 }
 
-void GoySDKModule::Hook() {
+void BotModule::Hook() {
     Events.HookEventPre("Function TAGame.GameEvent_Soccar_TA.PostBeginPlay", OnGameEventStart);
     Events.HookEventPre("Function TAGame.GameEvent_Soccar_TA.Active.BeginState", OnGameEventStart);
     Events.HookEventPre("Function TAGame.GameEvent_Soccar_TA.Countdown.BeginState", OnGameEventStart);
@@ -207,12 +220,10 @@ void GoySDKModule::Hook() {
     Events.HookEventPost("Function TAGame.PlayerController_TA.PlayerTick", PlayerTickCalled);
 }
 
-// ---------------------------------------------------------------------------
-//  Bot Loading
-// ---------------------------------------------------------------------------
+
 EXTERN_C IMAGE_DOS_HEADER __ImageBase;
 
-bool GoySDKModule::LoadBotForSlot(int slotIdx, int modelIdx) {
+bool BotModule::LoadBotForSlot(int slotIdx, int modelIdx) {
     if (slotIdx < 0 || slotIdx >= kMaxSlots) return false;
     if (modelIdx < 0 || modelIdx >= (int)kModelProfiles.size()) return false;
 
@@ -224,12 +235,12 @@ bool GoySDKModule::LoadBotForSlot(int slotIdx, int modelIdx) {
     slot.config.LoadProfile(modelIdx);
     slot.modelIdx = modelIdx;
 
-    // Get DLL Module Handle
+   
     HINSTANCE hInst = (HINSTANCE)&__ImageBase;
 
-    // Load from Windows resources
+   
     auto load_res = [&](int id, const void*& data, size_t& size) {
-        HRSRC hRes = FindResourceA(hInst, MAKEINTRESOURCEA(id), (LPCSTR)10); // RT_RCDATA is 10
+        HRSRC hRes = FindResourceA(hInst, MAKEINTRESOURCEA(id), (LPCSTR)10);
         if (!hRes) return false;
         HGLOBAL hMem = LoadResource(hInst, hRes);
         if (!hMem) return false;
@@ -246,17 +257,18 @@ bool GoySDKModule::LoadBotForSlot(int slotIdx, int modelIdx) {
         Console.Error("[GoySDK] Slot " + std::to_string(slotIdx) +
                       ": Embedded model files not found for " + std::string(slot.config.GetProfileName()));
         slot.modelIdx = -1;
+        modelLoading_ = false;
         return false;
     }
 
     try {
         RLInference::BotConfig botCfg(
             RLInference::BotType::GigaLearn,
-            "", // no file path
-            "", // no secondary file path
+            "",
+            "",
             slot.config.sharedHeadSizes,
             slot.config.tickSkip,
-            false,  // auto_tick_skip OFF
+            false, 
             slot.config.GetExpectedObsCount(),
             slot.config.policySizes,
             slot.config.useLeakyRelu
@@ -266,8 +278,17 @@ bool GoySDKModule::LoadBotForSlot(int slotIdx, int modelIdx) {
         botCfg.secondary_model_data = policyData;
         botCfg.secondary_model_size = policySize;
 
+        torch::Device infer_dev(torch::kCPU);
+        if (slot.config.inferenceBackend == InferenceBackend::Cuda0) {
+            if (torch::cuda::is_available())
+                infer_dev = torch::Device(torch::kCUDA, 0);
+            else
+                Console.Error("[GoySDK] CUDA inference requested but torch::cuda::is_available() is false — using CPU.");
+        }
+        botCfg.inference_device = infer_dev;
+
         slot.bot = std::make_unique<RLInference::Bot>(botCfg, nullptr);
-        slot.obsBuilder = std::make_unique<LiveObsBuilder>(slot.config);
+        slot.obsBuilder = std::make_unique<ObsBuilder>(slot.config);
         slot.humanizer = Humanizer(slot.config.smoothFactor, slot.config.deadzone, slot.config.jitterAmount);
         slot.lastAction.fill(0.f);
         slot.tickCounter = 0;
@@ -276,6 +297,7 @@ bool GoySDKModule::LoadBotForSlot(int slotIdx, int modelIdx) {
                        ": Loaded " + std::string(slot.config.GetProfileName()) +
                        " (" + std::string(kModelProfiles[modelIdx].supportedModes) +
                        ", obs=" + std::to_string(slot.config.GetExpectedObsCount()) + ")");
+        slot.inferenceWhenBotLoaded = infer_dev.is_cuda() ? InferenceBackend::Cuda0 : InferenceBackend::CPU;
         modelLoading_ = false;
         return true;
     } catch (const std::exception& e) {
@@ -287,27 +309,24 @@ bool GoySDKModule::LoadBotForSlot(int slotIdx, int modelIdx) {
     }
 }
 
-// ---------------------------------------------------------------------------
-//  Initialize / Toggle / Model Management / Splitscreen
-// ---------------------------------------------------------------------------
 
-void GoySDKModule::AddSplitscreen() {
+void BotModule::AddSplitscreen() {
     if (gameEvent_) {
         Console.Error("[GoySDK] Cannot add splitscreen during an active game");
         return;
     }
 
-    // Get the real viewport client instance
+   
     auto* gvc = Instances.GetInstanceOf<UGameViewportClient_TA>();
     if (!gvc) {
         Console.Error("[GoySDK] Cannot find GameViewportClient_TA");
         return;
     }
 
-    // Make sure splitscreen isn't disabled
+   
     gvc->bSplitScreenDisabled = 0;
 
-    // Find the next available controller ID (0 = primary player)
+   
     int nextId = -1;
     for (int id = 1; id < kMaxSlots; id++) {
         ULocalPlayer* existing = gvc->eventFindPlayerByControllerId(id);
@@ -331,7 +350,7 @@ void GoySDKModule::AddSplitscreen() {
         return;
     }
 
-    // If ViGEm mode, connect a pad for this slot so input routing works in-game
+   
     if (inputMethod_ == InputMethod::ViGem) {
         if (!vigemCtrl_.IsInitialized()) {
             if (!vigemCtrl_.Initialize()) {
@@ -347,7 +366,7 @@ void GoySDKModule::AddSplitscreen() {
     }
 }
 
-void GoySDKModule::RemoveSplitscreen() {
+void BotModule::RemoveSplitscreen() {
     if (gameEvent_) {
         Console.Error("[GoySDK] Cannot remove splitscreen during an active game");
         return;
@@ -359,7 +378,7 @@ void GoySDKModule::RemoveSplitscreen() {
         return;
     }
 
-    // Find the last splitscreen player (highest controller ID > 0)
+   
     int lastId = -1;
     ULocalPlayer* lastPlayer = nullptr;
     for (int id = kMaxSlots - 1; id >= 1; id--) {
@@ -383,7 +402,7 @@ void GoySDKModule::RemoveSplitscreen() {
         Console.Error("[GoySDK] Failed to remove splitscreen player");
     }
 
-    // If ViGEm mode, disconnect the corresponding pad
+   
     if (inputMethod_ == InputMethod::ViGem && vigemCtrl_.IsPadConnected(lastId)) {
         vigemCtrl_.SendNeutral(lastId);
         vigemCtrl_.DisconnectPad(lastId);
@@ -391,17 +410,17 @@ void GoySDKModule::RemoveSplitscreen() {
     }
 }
 
-void GoySDKModule::TickJoinCountdowns() {
+void BotModule::TickJoinCountdowns() {
     for (int i = 0; i < kMaxSlots; i++) {
         if (joinPressCountdown_[i] < 0) {
-            // Delay phase — waiting for RL to recognize the new pad
+           
             joinPressCountdown_[i]++;
             if (joinPressCountdown_[i] == 0) {
-                // Delay done → switch to Start-press phase (~60 frames)
+               
                 joinPressCountdown_[i] = 60;
             }
         } else if (joinPressCountdown_[i] > 0) {
-            // Start-press phase — sustain the Start button
+           
             vigemCtrl_.PressJoin(i);
             joinPressCountdown_[i]--;
             if (joinPressCountdown_[i] == 0) {
@@ -412,18 +431,17 @@ void GoySDKModule::TickJoinCountdowns() {
 }
 
 
-void GoySDKModule::Initialize() {
+void BotModule::Initialize() {
     Console.Write("[GoySDK] Initializing...");
 
 
-    // Pre-initialize ViGEm bus client (no pads connected until needed)
     if (vigemCtrl_.Initialize()) {
         Console.Write("[GoySDK] ViGEm bus client ready.");
     } else {
         Console.Write("[GoySDK] ViGEm bus not available (ViGEmBus driver not installed?). Internal input only.");
     }
 
-    // Load default model into slot 0
+   
     if (!LoadBotForSlot(0, 0)) {
         Console.Error("[GoySDK] Failed to load default model.");
         return;
@@ -433,8 +451,8 @@ void GoySDKModule::Initialize() {
     Console.Notify("[GoySDK] Initialized. Press HOME to toggle bot on/off.");
 }
 
-void GoySDKModule::ToggleBot() {
-    botActive_ = !botActive_;
+void BotModule::ToggleBot() {
+    botActive_ = !botActive_.load();
     if (botActive_) {
         for (auto& slot : playerSlots_) {
             slot.lastAction.fill(0.f);
@@ -443,7 +461,7 @@ void GoySDKModule::ToggleBot() {
         }
         Console.Notify("[GoySDK] BOT ACTIVE");
     } else {
-        // Clear all overrides so players regain control
+       
         for (int i = 0; i < kMaxSlots; i++) {
             auto& slot = playerSlots_[i];
             if (inputMethod_ == InputMethod::ViGem) {
@@ -458,18 +476,18 @@ void GoySDKModule::ToggleBot() {
     }
 }
 
-bool GoySDKModule::SwitchModel(int profileIdx) {
-    // Backward compat: switch slot 0
+bool BotModule::SwitchModel(int profileIdx) {
+   
     return AssignModel(0, profileIdx);
 }
 
-bool GoySDKModule::AssignModel(int slotIdx, int modelIdx) {
+bool BotModule::AssignModel(int slotIdx, int modelIdx) {
     if (slotIdx < 0 || slotIdx >= kMaxSlots) return false;
 
     auto& slot = playerSlots_[slotIdx];
 
     if (modelIdx == -1) {
-        // Set to human control
+       
         slot.bot.reset();
         slot.obsBuilder.reset();
         slot.modelIdx = -1;
@@ -484,15 +502,15 @@ bool GoySDKModule::AssignModel(int slotIdx, int modelIdx) {
         return true;
     }
 
-    if (modelIdx == slot.modelIdx && slot.bot) return true;  // Already loaded
+    if (modelIdx == slot.modelIdx && slot.bot && slot.inferenceWhenBotLoaded == slot.config.inferenceBackend)
+        return true;
 
     bool wasActive = botActive_;
     return LoadBotForSlot(slotIdx, modelIdx);
 }
 
-// --- Event Callbacks ---
 
-bool GoySDKModule::IsGameEventValid() {
+bool BotModule::IsGameEventValid() {
     if (!gameEvent_) return false;
     __try {
         return gameEvent_->IsA(AGameEvent_Soccar_TA::StaticClass());
@@ -502,7 +520,7 @@ bool GoySDKModule::IsGameEventValid() {
     }
 }
 
-void GoySDKModule::OnGameEventStart(PreEvent& event) {
+void BotModule::OnGameEventStart(PreEvent& event) {
     try {
         if (event.Caller() && event.Caller()->IsA(AGameEvent_Soccar_TA::StaticClass())) {
             gameEvent_ = static_cast<AGameEvent_Soccar_TA*>(event.Caller());
@@ -515,13 +533,17 @@ void GoySDKModule::OnGameEventStart(PreEvent& event) {
     }
 }
 
-void GoySDKModule::OnGameEventDestroyed(PreEvent& event) {
+void BotModule::OnGameEventDestroyed(PreEvent& event) {
     (void)event;
     gameEvent_ = nullptr;
-    botActive_ = false;
+    botActive_.store(false);
     localPlayerCount_ = 0;
+    lastFrameTickCount_ = -1;
+    boostDiagDone_ = false;
+    isKickoff_ = false;
+    kickoffTimer_ = 0.0f;
 
-    // Neutralize ViGEm pads (keep connected for next game)
+   
     if (inputMethod_ == InputMethod::ViGem) {
         for (int i = 0; i < kMaxSlots; i++) {
             vigemCtrl_.SendNeutral(i);
@@ -539,11 +561,8 @@ void GoySDKModule::OnGameEventDestroyed(PreEvent& event) {
     }
 }
 
-// ---------------------------------------------------------------------------
-//  Player Tick — Routing to per-slot inference
-// ---------------------------------------------------------------------------
 
-void GoySDKModule::SyncLocalPlayers() {
+void BotModule::SyncLocalPlayers() {
     localPlayerCount_ = 0;
 
     if (!gameEvent_) {
@@ -567,7 +586,7 @@ void GoySDKModule::SyncLocalPlayers() {
     }
 }
 
-void GoySDKModule::PlayerTickCalled(const PostEvent& event) {
+void BotModule::PlayerTickCalled(const PostEvent& event) {
     if (!IsGameEventValid()) return;
     if (!event.Caller() || !event.Caller()->IsA(APlayerController_TA::StaticClass())) return;
 
@@ -575,7 +594,7 @@ void GoySDKModule::PlayerTickCalled(const PostEvent& event) {
     if (!pc) return;
 
     try {
-        // Read shared state once per frame (first PC to tick triggers)
+       
         static int frameCounter = 0;
         bool isFirstSlotThisFrame = false;
         if (playerSlots_[0].assignedPC == pc || lastFrameTickCount_ == -1) {
@@ -583,13 +602,16 @@ void GoySDKModule::PlayerTickCalled(const PostEvent& event) {
             if (lastFrameTickCount_ != frameCounter) {
                 lastFrameTickCount_ = frameCounter;
                 isFirstSlotThisFrame = true;
-                SyncLocalPlayers();
-                ReadGameState(pc);
-                ReadBoostPads();
+                {
+                    std::lock_guard<std::mutex> lock(guiMutex_);
+                    SyncLocalPlayers();
+                    ReadGameState(pc);
+                    ReadBoostPads();
+                }
             }
         }
 
-        // Auto skip replay (only from slot 0)
+       
         if (playerSlots_[0].assignedPC == pc) {
             if (skipReplayCooldown_ > 0) skipReplayCooldown_--;
 
@@ -598,7 +620,7 @@ void GoySDKModule::PlayerTickCalled(const PostEvent& event) {
                     if (gameEvent_->IsInReplayPlayback()) {
                         pc->bOverrideInput = 1;
                         pc->OverrideInput.bJump = 1;
-                        skipReplayCooldown_ = 30; // ~0.5s cooldown
+                        skipReplayCooldown_ = 30;
                     }
                 } catch (const std::exception& e) {
                     Console.Error(std::string("[GoySDK] Exception in auto-skip replay: ") + e.what());
@@ -607,7 +629,7 @@ void GoySDKModule::PlayerTickCalled(const PostEvent& event) {
                 }
             }
 
-            // Auto forfeit
+           
             if (autoForfeit_ && !forfeitVotedThisMatch_ && gameEvent_->bCanVoteToForfeit) {
                 try {
                     APRI_TA* localPRI = pc->PRI;
@@ -659,16 +681,13 @@ void GoySDKModule::PlayerTickCalled(const PostEvent& event) {
     }
 }
 
-// ---------------------------------------------------------------------------
-//  Game State Reading (shared, once per frame)
-// ---------------------------------------------------------------------------
 
-void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
+void BotModule::ReadGameState(APlayerController_TA* anyPC) {
     (void)anyPC;
     if (!IsGameEventValid()) return;
     allPlayers_.clear();
 
-    // Ball
+   
     TArray<ABall_TA*> balls = gameEvent_->GameBalls;
     if (balls.size() > 0 && balls[0]) {
         ABall_TA* ball = balls[0];
@@ -676,10 +695,10 @@ void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
         ballSnapshot_.vel    = ball->Velocity;
         ballSnapshot_.angVel = ball->AngularVelocity;
         ballSnapshot_.rotator = ball->Rotation;
-        ballSnapshot_.rotMat = LiveObsBuilder::RotatorToMatrix(ball->Rotation);
+        ballSnapshot_.rotMat = ObsBuilder::RotatorToMatrix(ball->Rotation);
     }
 
-    // All cars
+   
     TArray<ACar_TA*> cars = gameEvent_->Cars;
     for (int i = 0; i < static_cast<int>(cars.size()); i++) {
         ACar_TA* car = cars[i];
@@ -690,14 +709,14 @@ void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
         snap.phys.vel    = car->Velocity;
         snap.phys.angVel = car->AngularVelocity;
         snap.phys.rotator = car->Rotation;
-        snap.phys.rotMat = LiveObsBuilder::RotatorToMatrix(car->Rotation);
+        snap.phys.rotMat = ObsBuilder::RotatorToMatrix(car->Rotation);
         snap.traceCarKey = reinterpret_cast<uint64_t>(car);
 
-        // Boost
+       
         auto* boostComp = car->BoostComponent;
         snap.boost = boostComp ? (boostComp->CurrentBoostAmount * 100.f) : 0.f;
 
-        // Diagnostic: log raw boost value once
+       
         if (!boostDiagDone_ && boostComp) {
             Console.Write("[GoySDK] BOOST DIAG: raw=" +
                 std::to_string(boostComp->CurrentBoostAmount) +
@@ -705,7 +724,7 @@ void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
             boostDiagDone_ = true;
         }
 
-        // State flags
+       
         bool rawOnGround   = car->bOnGround != 0;
         snap.hasJumped     = car->bJumped != 0;
         bool doubleJumped  = car->bDoubleJumped != 0;
@@ -721,7 +740,7 @@ void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
 
         snap.hasFlipOrJump = !doubleJumped;
 
-        // Team
+       
         snap.teamIndex = 0;
         if (car->PRI && car->PRI->Team) {
             snap.teamIndex = car->PRI->Team->TeamIndex;
@@ -729,7 +748,7 @@ void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
 
         snap.carId = static_cast<uint32_t>(i);
 
-        // Match car to slot for prevAction
+       
         for (int s = 0; s < kMaxSlots; s++) {
             if (playerSlots_[s].assignedPC && playerSlots_[s].assignedPC->Car == car) {
                 snap.prevAction = playerSlots_[s].lastAction;
@@ -742,7 +761,7 @@ void GoySDKModule::ReadGameState(APlayerController_TA* anyPC) {
     }
 }
 
-void GoySDKModule::ReadBoostPads() {
+void BotModule::ReadBoostPads() {
     auto boostPickups = Instances.GetAllInstancesOf<AVehiclePickup_Boost_TA>();
     auto now = std::chrono::steady_clock::now();
 
@@ -788,17 +807,14 @@ void GoySDKModule::ReadBoostPads() {
     }
 }
 
-// ---------------------------------------------------------------------------
-//  Per-Slot Inference Tick
-// ---------------------------------------------------------------------------
 
-void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
+void BotModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
     auto& slot = playerSlots_[slotIdx];
     if (!slot.bot || !slot.bot->is_initialized()) return;
 
     slot.tickCounter++;
 
-    // --- Kickoff detection (using cached ball) ---
+   
     const float ballXY = sqrtf(ballSnapshot_.pos.X * ballSnapshot_.pos.X +
                                 ballSnapshot_.pos.Y * ballSnapshot_.pos.Y);
     const float ballSpeed = sqrtf(ballSnapshot_.vel.X * ballSnapshot_.vel.X +
@@ -822,7 +838,7 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
     bool shouldInfer = (slot.tickCounter % effectiveTickSkip == 0);
 
     if (!shouldInfer) {
-        // Re-apply last action on skipped ticks
+       
         ApplySlotInput(slotIdx, pc,
             slot.lastAction[0], slot.lastAction[1], slot.lastAction[2],
             slot.lastAction[3], slot.lastAction[4],
@@ -830,7 +846,7 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
         return;
     }
 
-    // --- Inference tick ---
+   
     bool diag = (slot.tickCounter <= 24);
 
     if (diag) {
@@ -841,7 +857,7 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
             std::to_string((int)slot.localSnapshot.phys.pos.Y) + ")");
     }
 
-    // Build observation vector for this slot's perspective
+   
     std::vector<float> obs = slot.obsBuilder->BuildObs(
         slot.localSnapshot, ballSnapshot_, allPlayers_, padStates_);
 
@@ -849,7 +865,7 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
                             " obs=" + std::to_string(obs.size()) +
                             " expected=" + std::to_string(slot.config.GetExpectedObsCount()));
 
-    // Validate obs size
+   
     if ((int)obs.size() != slot.config.GetExpectedObsCount()) {
         if (diag) Console.Error("[GoySDK] S" + std::to_string(slotIdx) +
                                 " OBS MISMATCH: " + std::to_string(obs.size()) +
@@ -857,13 +873,13 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
         return;
     }
 
-    // Clear obs buffer and push
+   
     slot.bot->obs().clear();
     for (float val : obs) {
         slot.bot->push_obs(val);
     }
 
-    // Forward pass
+   
     if (!slot.bot->forward()) {
         if (diag) Console.Write("[GoySDK] S" + std::to_string(slotIdx) + " forward() false");
         return;
@@ -879,25 +895,23 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
         }
     }
 
-    // Safety filters — prevent impossible actions
-
-    // Don't boost with 0 boost
+   
     if (slot.localSnapshot.boost <= 0.01f) {
         action.boost = false;
     }
 
-    // Don't jump/flip when no flip available and already in air
+   
     if (!slot.localSnapshot.hasFlipOrJump && !slot.localSnapshot.isOnGround) {
         action.jump = false;
     }
 
-    // Store for prevAction (after filters so prevAction reflects actual output)
+   
     slot.lastAction = {
         action.throttle, action.steer, action.pitch, action.yaw, action.roll,
         action.jump ? 1.f : 0.f, action.boost ? 1.f : 0.f, action.handbrake ? 1.f : 0.f
     };
 
-    // Apply inputs (Internal SDK override or ViGEm virtual controller)
+   
     float throttle = action.throttle;
     float steer    = action.steer;
     float pitch    = action.pitch;
@@ -912,6 +926,6 @@ void GoySDKModule::RunSlotInferenceTick(int slotIdx, APlayerController_TA* pc) {
                    action.jump, action.boost, action.handbrake);
 }
 
-}  // namespace GoySDK
+} 
 
-GoySDK::GoySDKModule GoySDKMod;
+GoySDK::BotModule BotMod;

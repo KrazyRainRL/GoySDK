@@ -23,8 +23,6 @@ public:
 public:
 	static void InitImGui();
 
-	static void InitMainTab();
-
 	static LRESULT __stdcall WndProc(const HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	static void Render();
 

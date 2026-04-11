@@ -1,6 +1,6 @@
 #include "ViGemController.hpp"
 
-// ViGEm Bus Client — https://github.com/nefarius/ViGEmClient
+
 #include <ViGEm/Client.h>
 
 #include <algorithm>
@@ -94,24 +94,14 @@ void ViGemController::SendInput(int slotIdx, float throttle, float steer, float 
     XUSB_REPORT report = {};
     XUSB_REPORT_INIT(&report);
 
-    // Default RL Xbox bindings:
-    //   Left Stick X = Steer (ground) / Yaw (air) — same physical axis
-    //   Left Stick Y = Pitch (air, inverted: stick up = nose down)
-    //   RT/LT        = Throttle forward / reverse
-    //   A = Jump, B = Boost, X = Powerslide / Air Roll modifier
-    //   Right Stick   = Camera only (not used for car control)
-    //
-    // When air rolling: hold X (air roll modifier), Left Stick X = roll direction.
-    // The model outputs separate yaw/roll, but on default bindings they share the
-    // same axis with the X button toggling between them — same as a human player.
-
+   
     bool wantAirRoll = handbrake || (std::abs(roll) > 0.1f);
     float stickX = wantAirRoll ? roll : steer;
 
     report.sThumbLX = static_cast<SHORT>(std::clamp(stickX, -1.f, 1.f) * 32767.f);
     report.sThumbLY = static_cast<SHORT>(std::clamp(-pitch, -1.f, 1.f) * 32767.f);
 
-    // Triggers for throttle: RT = forward, LT = reverse
+   
     if (throttle > 0.f) {
         report.bRightTrigger = static_cast<BYTE>(std::clamp(throttle, 0.f, 1.f) * 255.f);
         report.bLeftTrigger = 0;
@@ -120,10 +110,10 @@ void ViGemController::SendInput(int slotIdx, float throttle, float steer, float 
         report.bLeftTrigger = static_cast<BYTE>(std::clamp(-throttle, 0.f, 1.f) * 255.f);
     }
 
-    // Buttons — default Rocket League Xbox bindings
+   
     if (jump)         report.wButtons |= XUSB_GAMEPAD_A;
     if (boost)        report.wButtons |= XUSB_GAMEPAD_B;
-    if (wantAirRoll)  report.wButtons |= XUSB_GAMEPAD_X;  // air roll modifier OR powerslide
+    if (wantAirRoll)  report.wButtons |= XUSB_GAMEPAD_X; 
 
     VIGEM_ERROR err = vigem_target_x360_update(client_, targets_[slotIdx], report);
     if (!VIGEM_SUCCESS(err)) {
@@ -154,4 +144,4 @@ void ViGemController::PressJoin(int slotIdx) {
     }
 }
 
-}  // namespace GoySDK
+} 

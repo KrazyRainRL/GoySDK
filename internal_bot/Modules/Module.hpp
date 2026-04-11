@@ -14,7 +14,7 @@ bool TryReadMemory(uintptr_t address, T* result) {
     }
 }
 
-// Safe wrapper function that uses the C-style reader
+
 template <typename T>
 T SafeRead(uintptr_t address) {
     T result = T{};
@@ -26,7 +26,7 @@ T SafeRead(uintptr_t address) {
 template <typename T>
 bool SafeWrite(uintptr_t address, T value)
 {
-    // First, check if the address is null.
+   
     if (address == 0)
     {
         return false;
@@ -34,13 +34,13 @@ bool SafeWrite(uintptr_t address, T value)
 
     __try
     {
-        // Attempt the risky memory write.
+       
         *reinterpret_cast<T*>(address) = value;
-        return true; // Success!
+        return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        // The write failed.
+       
         return false;
     }
 }
@@ -53,15 +53,15 @@ std::string to_hex(T i)
     return stream.str();
 }
 
-// Base class for all in-game modules.
+
 class Module
 {
 private:
-	std::string Name;				// Modules name.
-	std::string FormattedName;		// Modules formatted name.
-	std::string Description;		// Modules description.
-	uint32_t AllowedStates;			// Game states that this module can be used in.
-	bool Initialized;				// If the modules settings have been loaded, and it's safe to use its functions.
+	std::string Name;			
+	std::string FormattedName;	
+	std::string Description;	
+	uint32_t AllowedStates;		
+	bool Initialized;			
 
 public:
 	Module(const std::string& name, const std::string& description, uint32_t states);

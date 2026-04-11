@@ -15,15 +15,36 @@ if exist "!InstallDir!\VC\Auxiliary\Build\vcvars64.bat" (
 )
 
 REM ---- Configuration ----
-REM Set these paths before building:
-REM   LIBTORCH_DIR = path to extracted libtorch-win-shared-with-deps CPU package
-REM   VIGEM_DIR    = path to extracted ViGEmClient release
+REM   LIBTORCH_DIR = extracted LibTorch root (must contain lib\torch.lib)
+REM     Default: CUDA build for in-game CPU/GPU inference toggle (NVIDIA).
+REM     CPU-only dev:  set LIBTORCH_DIR=C:\libtorch-cpu  before running this script.
+REM   VIGEM_DIR      = ViGEmClient (repo ships under deps\)
+REM
+REM   SETUP (new machine):
+REM     1. Download libtorch from https://pytorch.org/get-started/locally/
+REM        (select Stable, Windows, LibTorch, C++/Java, CUDA 12.1)
+REM     2. Extract to C:\libtorch-cu121  (or C:\libtorch-cpu for CPU-only)
+REM     3. Install Visual Studio 2022 with "Desktop development with C++" workload
+REM     4. Run this script from a normal cmd prompt (vcvars is auto-detected)
 
 if not defined LIBTORCH_DIR (
-    set LIBTORCH_DIR=C:\libtorch-cpu
+    if exist "C:\libtorch-cu121\lib\torch.lib" (
+        set "LIBTORCH_DIR=C:\libtorch-cu121"
+    ) else if exist "C:\libtorch-cpu\lib\torch.lib" (
+        set "LIBTORCH_DIR=C:\libtorch-cpu"
+    ) else (
+        set "LIBTORCH_DIR=C:\libtorch-cu121"
+    )
 )
 if not defined VIGEM_DIR (
     set VIGEM_DIR=%CD%\deps\ViGEmClient
+)
+
+if not exist "%LIBTORCH_DIR%\lib\torch.lib" (
+    echo [ERROR] LibTorch not found at "%LIBTORCH_DIR%"
+    echo Extract official libtorch-win-shared-with-deps matching that CUDA major to this folder,
+    echo or run:  set LIBTORCH_DIR=C:\libtorch-cpu  for a CPU-only LibTorch ^(GPU menu stays off at runtime^).
+    exit /b 1
 )
 
 echo.
@@ -44,14 +65,12 @@ cmake -G Ninja ^
 
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] CMake configure failed.
-    pause
     exit /b %ERRORLEVEL%
 )
 
 cmake --build . --config Release
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Build failed.
-    pause
     exit /b %ERRORLEVEL%
 )
 
@@ -62,13 +81,9 @@ echo =========================================
 echo Output: build\GoySDK.dll
 echo.
 echo Deployment:
-echo   1. Copy build\GoySDK.dll to your injector directory
-echo   2. Copy models\SHARED_HEAD.lt + POLICY.lt next to the DLL
-echo   3. Copy torch DLLs (*.dll from build\) next to the DLL
-echo   4. Copy ViGEmClient.dll next to the DLL
-echo   5. Install ViGEmBus driver if not already installed
-echo   6. Inject into RocketLeague.exe in a PRIVATE MATCH
-echo   7. Press HOME to toggle bot on/off
+echo   1. Package-Payload.ps1 zips build\*.dll (+ models) into GoyLoader\Resources\payload.zip
+echo   2. Use CUDA LibTorch for in-game GPU inference toggle; ship all DLLs from build\
+echo   3. Install ViGEmBus (optional) and NVIDIA driver (optional, for CUDA policy)
+echo   4. Inject into RocketLeague.exe in a PRIVATE MATCH — Press HOME to toggle bot
 echo =========================================
 cd ..
-pause

@@ -1,28 +1,28 @@
-#include "Example.hpp"
-#include "Offsets.hpp" // using pointers is the most straightforward, safest and easist
+#include "OverlayRenderer.hpp"
+#include "Offsets.hpp"
 #include "Modules/Mods/Drawing.hpp"
 #include "ImGui/imgui.h"
 #include <algorithm>
 #include <cmath>
-
 #ifndef IM_PI
 #define IM_PI 3.14159265358979323846f
 #endif
 
-bool ExampleModule::IsInGame = false;
-AGameEvent_Soccar_TA* ExampleModule::CurrentGameEvent = nullptr;
-std::vector<CarBoostData> ExampleModule::carBoostData;
-std::vector<FVector> ExampleModule::ballScreenPositions;
-APRI_TA* ExampleModule::localPlayerPRI = nullptr;
+bool OverlayRenderer::IsInGame = false;
+AGameEvent_Soccar_TA* OverlayRenderer::CurrentGameEvent = nullptr;
+std::vector<CarBoostData> OverlayRenderer::carBoostData;
+std::vector<FVector> OverlayRenderer::ballScreenPositions;
+APRI_TA* OverlayRenderer::localPlayerPRI = nullptr;
 
-bool ExampleModule::showMyBoost = true;
-bool ExampleModule::showEnemyBoost = true;
-bool ExampleModule::drawBallCenter = true;
-bool ExampleModule::drawHitbox = false;
-bool ExampleModule::drawBallPrediction = false;
-bool ExampleModule::drawBoostTimers = false;
+bool OverlayRenderer::showMyBoost = true;
+bool OverlayRenderer::showEnemyBoost = true;
+bool OverlayRenderer::drawBallCenter = true;
+bool OverlayRenderer::drawHitbox = false;
+bool OverlayRenderer::drawBallPrediction = false;
+bool OverlayRenderer::drawBoostTimers = false;
+std::mutex OverlayRenderer::dataMutex;
 
-void ExampleModule::Hook() {
+void OverlayRenderer::Hook() {
     Events.HookEventPre("Function TAGame.GameEvent_Soccar_TA.PostBeginPlay", OnGameEventStart);
     Events.HookEventPre("Function TAGame.GameEvent_Soccar_TA.Destroyed", OnGameEventDestroyed);
     Events.HookEventPre("Function TAGame.GameEvent_Soccar_TA.Active.BeginState", OnGameEventStart);
@@ -30,10 +30,11 @@ void ExampleModule::Hook() {
     Events.HookEventPost("Function TAGame.PlayerController_TA.PlayerTick", PlayerTickCalled);
 }
 
-void ExampleModule::OnGameEventDestroyed(PreEvent& event)
+void OverlayRenderer::OnGameEventDestroyed(PreEvent& event)
 {
     try
     {
+        std::lock_guard<std::mutex> lock(dataMutex);
         CurrentGameEvent = nullptr;
         IsInGame = false;
         carBoostData.clear();
@@ -42,7 +43,7 @@ void ExampleModule::OnGameEventDestroyed(PreEvent& event)
     catch (...) { Console.Error("GameEventHook: Exception in OnGameEventDestroyed"); }
 }
 
-void ExampleModule::OnGameEventStart(PreEvent& event)
+void OverlayRenderer::OnGameEventStart(PreEvent& event)
 {
     try
     {
@@ -57,11 +58,12 @@ void ExampleModule::OnGameEventStart(PreEvent& event)
     catch (...) { Console.Error("GameEventHook: Exception in OnGameEventStart"); }
 }
 
-void ExampleModule::PlayerTickCalled(const PostEvent& event) {
+void OverlayRenderer::PlayerTickCalled(const PostEvent& event) {
     if (!IsInGame || !CurrentGameEvent || !event.Caller() || !event.Caller()->IsA(APlayerController_TA::StaticClass())) {
         return;
     }
 
+    std::lock_guard<std::mutex> lock(dataMutex);
     carBoostData.clear();
     ballScreenPositions.clear();
 
@@ -76,21 +78,20 @@ void ExampleModule::PlayerTickCalled(const PostEvent& event) {
     TArray<ABall_TA*> balls = CurrentGameEvent->GameBalls;
 
     for (APlayerController_TA* localPlayer : localPlayers) {
-        // example for getting Car/PRI
+       
         ACar_TA* car = localPlayer->Car;
         APRI_TA* PRI = localPlayer->PRI;
 
-        //get input
-        //FVehicleInputs currentInputs = localPlayer->VehicleInput; //might not work
+       
     }
 
-    // Determine local player's team index for ownership tagging
+   
     int localTeamIdx = -1;
     if (localPlayerPRI && localPlayerPRI->Team) {
         localTeamIdx = localPlayerPRI->Team->TeamIndex;
     }
 
-    // get all cars with boost data
+   
     for (ACar_TA* car : cars) {
         if (!car) continue;
 
@@ -116,7 +117,7 @@ void ExampleModule::PlayerTickCalled(const PostEvent& event) {
             boostAmount = 0.0f;
         }
 
-        // Tag ownership
+       
         bool isLocal = false;
         bool isEnemy = false;
         for (APlayerController_TA* lp : localPlayers) {
@@ -137,28 +138,31 @@ void ExampleModule::PlayerTickCalled(const PostEvent& event) {
         carBoostData.push_back(data);
     }
 
-    // get all balls and save in list
+   
     for (ABall_TA* ball : balls) {
         if (!ball) continue;
         FVector ballLocation = ball->Location;
         FVector screenPos = Drawing::CalculateScreenCoordinate(ballLocation, localPlayerController);
         ballScreenPositions.push_back(screenPos);
     }
+
 }
 
-void ExampleModule::OnRender() {
+void OverlayRenderer::OnRender() {
     if (!IsInGame) {
         return;
     }
 
+    std::lock_guard<std::mutex> lock(dataMutex);
+
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
-    // Draw Boost Circles
+   
     for (const CarBoostData& data : carBoostData) {
-        // Filter by toggle flags
+       
         if (data.isLocalCar && !showMyBoost) continue;
         if (data.isEnemy && !showEnemyBoost) continue;
-        // Teammate boost (not local, not enemy) — always skip
+       
         if (!data.isLocalCar && !data.isEnemy) continue;
 
         if (data.screenPosition.Z == 0) {
@@ -210,7 +214,7 @@ void ExampleModule::OnRender() {
         }
     }
 
-    // ball circles
+   
     if (drawBallCenter) {
         for (const FVector& screenPos : ballScreenPositions) {
             if (screenPos.Z == 0) {
@@ -218,27 +222,26 @@ void ExampleModule::OnRender() {
             }
         }
     }
+
 }
 
-ExampleModule::ExampleModule() : Module("GameEventHook", "Hooks into game events", States::STATES_All) {
+OverlayRenderer::OverlayRenderer() : Module("GameEventHook", "Hooks into game events", States::STATES_All) {
     OnCreate();
 }
-ExampleModule::~ExampleModule() { OnDestroy(); }
+OverlayRenderer::~OverlayRenderer() { OnDestroy(); }
 
-void ExampleModule::OnCreate() {
-    // do non
+void OverlayRenderer::OnCreate() {
+   
 }
 
-void ExampleModule::OnDestroy() {
-    // do non
+void OverlayRenderer::OnDestroy() {
+   
 }
 
-void ExampleModule::Initialize() {
+void OverlayRenderer::Initialize() {
     Hook();
-    Console.Write("ExampleModule Initalized.");
+    Console.Write("OverlayRenderer Initalized.");
 }
 
 
-ExampleModule Example;
-
-
+OverlayRenderer OverlayMod;

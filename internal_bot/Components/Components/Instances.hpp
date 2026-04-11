@@ -1,8 +1,7 @@
 #pragma once
 #include "../Component.hpp"
 
-// THIS COMPONENT IS LARGELY DEPENDENT ON YOUR GAME
-// Automatically stores active class instances that can be retrieved at any time.
+
 class InstancesComponent : public Component
 {
 public:
@@ -18,11 +17,9 @@ private:
 	std::map<std::string, class UFunction*> StaticFunctions;
 	std::vector<class UObject*> CreatedInstances;
 
-public: // Helper functions for class instance grabbing/manipulation.
-	// All GetInstanceOf related functions loop through the entire GObject TArray, which can be resource heavy if you're using them everywhere.
-	// So rely on hooking functions and storing classes here instead, only use GetInstanceOf functions them when needed.
+public:
 
-	// Get the default constructor of a class type. Example: UGameData_TA* gameData = GetDefaultInstanceOf<UGameData_TA>();
+
 	template<typename T> T* GetDefaultInstanceOf()
 	{
 		if (std::is_base_of<UObject, T>::value)
@@ -42,7 +39,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 		return nullptr;
 	}
 
-	// Get the most current/active instance of a class. Example: UEngine* engine = GetInstanceOf<UEngine>();
+
 	template<typename T> T* GetInstanceOf()
 	{
 		if (std::is_base_of<UObject, T>::value)
@@ -64,7 +61,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 		return nullptr;
 	}
 
-	// Get all active instances of a class type. Example: std::vector<APawn*> pawns = GetAllInstancesOf<APawn>();
+
 	template<typename T> std::vector<T*> GetAllInstancesOf()
 	{
 		std::vector<T*> objectInstances;
@@ -86,7 +83,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 		return objectInstances;
 	}
 
-	// Get all default instances of a class type.
+
 	template<typename T> std::vector<T*> GetAllDefaultInstancesOf()
 	{
 		std::vector<T*> objectInstances;
@@ -113,7 +110,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 		return objectInstances;
 	}
 
-	// Get an object instance by it's name and class type. Example: UTexture2D* texture = FindObject<UTexture2D>("WhiteSquare");
+
 	template<typename T> T* FindObject(const std::string& objectName, bool bStrictFind = false)
 	{
 		if (std::is_base_of<UObject, T>::value)
@@ -144,7 +141,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 		return nullptr;
 	}
 
-	// Get all object instances by it's name and class type. Example: std::vector<UTexture2D*> textures = FindAllObjects<UTexture2D>("Noise");
+
 	template<typename T> std::vector<T*> FindAllObjects(const std::string& objectName)
 	{
 		std::vector<T*> objectInstances;
@@ -172,9 +169,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 
 	class UFunction* FindStaticFunction(const std::string& functionName);
 
-	// Creates a new transient instance of a class which then adds it to globals.
-	// YOU are required to make sure these objects eventually get eaten up by the garbage collector in some shape or form.
-	// Example: UObject* newObject = CreateInstance<UObject>();
+
 	template<typename T> T* CreateInstance()
 	{
 		T* returnObject = nullptr;
@@ -189,7 +184,7 @@ public: // Helper functions for class instance grabbing/manipulation.
 				returnObject = static_cast<T*>(defaultObject->DuplicateObject(defaultObject, defaultObject->Outer, staticClass));
 			}
 
-			// Making sure newly created object doesn't get randomly destoyed by the garbage collector when we don't want it do.
+		
 			if (returnObject)
 			{
 				MarkInvincible(returnObject);
@@ -200,10 +195,10 @@ public: // Helper functions for class instance grabbing/manipulation.
 		return returnObject;
 	}
 
-	// Set an object's flags to prevent it from being destoryed.
+
 	void MarkInvincible(class UObject* object);
 
-	// Set object as a temporary object and marks it for the garbage collector to destroy.
+
 	void MarkForDestory(class UObject* object);
 
 private: 
@@ -212,7 +207,7 @@ private:
 	class UGameViewportClient* I_UGameViewportClient;
 	class APlayerController* I_APlayerController;
 
-public: // Use these functions to access these specific class instances, they will be set automatically; always remember to null check!
+public:
 	class UEngine* IUEngine();
 	class UAudioDevice* IUAudioDevice();
 	class AWorldInfo* IAWorldInfo();
@@ -222,13 +217,13 @@ public: // Use these functions to access these specific class instances, they wi
 	class ULocalPlayer* IULocalPlayer();
 	class APlayerController* IAPlayerController();
 
-public: // These should only be used by function hooks, do not manually call these.
+public:
 	void SetCanvas(class UCanvas* canvas);
 	void SetHUD(class AHUD* hud);
 	void SetGameViewportClient(class UGameViewportClient* viewportClient);
 	void SetPlayerController(class APlayerController* playerController);
-	void MapObjects(); // Maps all static objects to "StaticClasses" and "StaticFunctions".
-	void Initialize(); // Initialize classes that can't be grabbed from function hooks.
+	void MapObjects();
+	void Initialize();
 };
 
 extern class InstancesComponent Instances;

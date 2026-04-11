@@ -1,6 +1,6 @@
 #include "Events.hpp"
 #include "../Includes.hpp"
-#include "../../GoySDK/GoySDKModule.hpp"
+#include "../../GoySDK/BotModule.hpp"
 
 PreEvent::PreEvent() : PE_Caller(nullptr), PE_Function(nullptr), PE_Params(nullptr), PE_Detour(true) {}
 
@@ -141,7 +141,7 @@ namespace Hooks
 	{
 		if (event.Caller())
 		{
-			//Console.Notify("Internal Events.cpp Playertick works");
+		
 			Instances.SetPlayerController(event.GetCaller<APlayerController>());
 		}
 	}
@@ -159,7 +159,7 @@ namespace Hooks
 					GUI.IsOpen = !GUI.IsOpen;
 				}
 				if (KeyName == "Home") {
-					GoySDKMod.ToggleBot();
+					BotMod.ToggleBot();
 				}
 			}
 		}
@@ -168,7 +168,7 @@ namespace Hooks
 	void GFxDataMainMenuAdded(PreEvent& event)
 	{
 		GameState.MainMenuAdded();
-		//event.SetDetour(false);  Purely an example only, if you were to "SetDetour(false)" your hooked function will NOT go through Process Event, so the game will never recognize that it was called.
+	
 	}
 }
 
@@ -228,7 +228,7 @@ void EventsComponent::ProcessEventDetour(class UObject* caller, class UFunction*
 	{
 		PreEvent event(caller, function, params);
 
-		// 1. Handle all Pre-Hook events first
+	
 		auto preIt = PreHookedEvents.find(function->ObjectInternalInteger);
 		if (preIt != PreHookedEvents.end())
 		{
@@ -238,14 +238,13 @@ void EventsComponent::ProcessEventDetour(class UObject* caller, class UFunction*
 			}
 		}
 
-		// 2. AFTER all pre-hooks, check ONCE if we should call the original function
-		// This fixes the bug where the original function was called multiple times.
+	
 		if (event.ShouldDetour())
 		{
 			ProcessEvent(caller, function, params, result);
 		}
 
-		// 3. Handle all Post-Hook events last
+	
 		auto postIt = PostHookedEvents.find(function->ObjectInternalInteger);
 		if (postIt != PostHookedEvents.end())
 		{
@@ -380,20 +379,6 @@ void EventsComponent::HookEventPost(uint32_t functionIndex, std::function<void(c
 void EventsComponent::Initialize()
 {
 
-	// you will need to function scan in your game for your own to hook!
-	//BlacklistEvent("Function Engine.Tracker.ReportMetrics");
-
-	// You can hook functions like this.
-	//HookEventPre("Function Engine.HUD.PostRender", &Hooks::HUDPostRender);
-
-	// Or like this, with std::bind.
-	//HookEventPost("Function Engine.HUD.PostRender", std::bind(&Hooks::HUDPostRenderPost, std::placeholders::_1));
-
-	// Or even like this, with lambda expressions.
-	//HookEventPre("Function Engine.GameViewportClient.PostRender", [&](PreEvent& event) {
-	//	Hooks::GameViewPortPostRender(event);
-	//	Console.Write("I'm a lambda function hook!");
-	//});
 
 	HookEventPre("Function Engine.Interaction.Tick", &Hooks::ExecuteFunctions);
 
